@@ -52,7 +52,6 @@ import { ProjectSidebarIcon } from "../ProjectSidebarIcon";
 import { ProviderIcon } from "../ProviderIcon";
 import { RouteInsetSurface } from "../RouteInsetSurface";
 import { RouteSurfaceHeader } from "../RouteSurface";
-import { WorkspaceSurfaceComputerPicker } from "../hosts/ComputerPicker";
 import { resolvePullRequestReviewBadge } from "../Sidebar.logic";
 import {
   collectUnreadActivityThreads,
@@ -753,9 +752,7 @@ export default function InboxView() {
           SETTINGS_PAGE_BACKGROUND_CLASS_NAME,
         )}
       >
-        <RouteSurfaceHeader divider={false} className="shrink-0" rowClassName="sm:gap-2">
-          <WorkspaceSurfaceComputerPicker path="/inbox" />
-        </RouteSurfaceHeader>
+        <RouteSurfaceHeader divider={false} className="shrink-0" rowClassName="sm:gap-2" />
         <TaskCardSurface
           selection={taskSelection}
           now={now}

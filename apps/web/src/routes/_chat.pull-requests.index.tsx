@@ -22,7 +22,6 @@ import {
 } from "~/components/githubInbox/githubInbox.logic";
 import { RouteInsetSurface } from "~/components/RouteInsetSurface";
 import { RouteSurfaceHeader } from "~/components/RouteSurface";
-import { WorkspaceSurfaceComputerPicker } from "~/components/hosts/ComputerPicker";
 import { useGitHubInboxSidechat } from "~/components/githubInbox/useGitHubInboxSidechat";
 import { cn } from "~/lib/utils";
 
@@ -56,9 +55,7 @@ function GitHubInboxRouteView() {
             divider={false}
             className="app-top-bar shrink-0"
             rowClassName="h-[var(--app-top-strip-height)]"
-          >
-            <WorkspaceSurfaceComputerPicker path="/pull-requests" />
-          </RouteSurfaceHeader>
+          />
           <GitHubInbox
             search={search}
             onSearchChange={updateSearch}

@@ -21,10 +21,6 @@ export type ExecutionEnvironmentPlatform = typeof ExecutionEnvironmentPlatform.T
 
 export const ExecutionEnvironmentCapabilities = Schema.Struct({
   desktopUpdates: Schema.optional(Schema.Boolean),
-  accountProfileSync: Schema.optional(Schema.Boolean),
-  remoteConnections: Schema.optional(Schema.Boolean),
-  remoteResources: Schema.optional(Schema.Boolean),
-  remoteUnavailableReason: Schema.optional(TrimmedNonEmptyString),
   /** Whether `server.generateComposerPrediction` is served; absent on servers that predate it. */
   composerPredictions: Schema.optional(Schema.Boolean),
   repositoryIdentity: Schema.Boolean.pipe(Schema.withDecodingDefault(() => false)),

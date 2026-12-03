@@ -533,7 +533,6 @@ import {
   SIDEBAR_SECTION_LABEL_CLASS_NAME,
   SIDEBAR_EMPTY_STATE_CLASS_NAME,
 } from "../sidebarRowStyles";
-import { AccountFooterControl } from "./account/AccountFooterControl";
 import { SettingsSidebarNav } from "./SettingsSidebarNav";
 import { ComposerPickerMenuPopup } from "./chat/ComposerPickerMenuPopup";
 import { selectSplitView, useSplitViewStore } from "../splitViewStore";
@@ -8249,7 +8248,6 @@ export default function Sidebar() {
             onClick={handleDesktopUpdateButtonClick}
           />
         ) : null}
-        <AccountFooterControl />
       </>
     ),
     onContextMenu: handleNavContextMenu,

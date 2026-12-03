@@ -1,4 +1,3 @@
-import { REMOTE_AGENT_GATEWAY_CAPABILITY } from "./remoteAgentGateway";
 import { Schema } from "effect";
 
 import { NonNegativeInt } from "./baseSchemas";
@@ -83,7 +82,6 @@ export const WS_CLIENT_REQUIRED_CAPABILITIES = [
 ] as const;
 
 export const WS_SERVER_CAPABILITIES = [
-  REMOTE_AGENT_GATEWAY_CAPABILITY,
   ...WS_CLIENT_REQUIRED_CAPABILITIES,
   // Optional feature capability: older servers may omit it without making the
   // rest of a newer client unusable during a staggered rollout.

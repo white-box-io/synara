@@ -1,7 +1,6 @@
 // Account billing reads and redirects stay bound to the identity that opened Settings.
 import type { AccountBillingStatus, NativeApi } from "@synara/contracts";
 import { ensureNativeApi } from "~/nativeApi";
-import { accountStatusScope } from "./hosts/controlQueryScope";
 
 export async function runAccountBillingOperation<T>(
   expectedScope: string,
@@ -9,18 +8,9 @@ export async function runAccountBillingOperation<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   const api = ensureNativeApi();
-  const assertAccount = async () => {
-    signal?.throwIfAborted();
-    const status = await api.account.status();
-    signal?.throwIfAborted();
-    if (status.state !== "signed-in" || accountStatusScope(status) !== expectedScope) {
-      throw new Error("Your account changed. Reopen Subscription to continue.");
-    }
-  };
-  await assertAccount();
-  const result = await operation(api.account);
-  await assertAccount();
-  return result;
+  signal?.throwIfAborted();
+  if (expectedScope === "signed-out") throw new Error("Billing is unavailable.");
+  return operation(api.account);
 }
 
 export function formatBillingPrice(plan: AccountBillingStatus["plans"][number]): string {

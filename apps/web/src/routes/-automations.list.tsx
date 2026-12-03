@@ -1,4 +1,3 @@
-import { AutomationComputerPicker } from "~/components/automation/AutomationComputerPicker";
 import type { WorkspaceAutomationDraft } from "~/lib/hosts/automationWorkspace";
 // FILE: -automations.list.tsx
 // Purpose: The automation list pieces shared by the Automations page and the rail layout's
@@ -322,9 +321,6 @@ export function AutomationCreateDialog({
       onFormChange={updateForm}
       onSubmit={submit}
       busy={busy}
-      computerPicker={
-        <AutomationComputerPicker form={form} disabled={busy} onMoved={() => onOpenChange(false)} />
-      }
     />
   );
 }

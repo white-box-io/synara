@@ -12,7 +12,6 @@ import { CanvasIcon } from "~/lib/icons";
 import { useRightDockStore } from "~/rightDockStore";
 import { DockPaneHeader } from "../chat/DockPaneHeader";
 import { PanelStateMessage } from "../chat/PanelStateMessage";
-import { WorkspaceSurfaceComputerPicker } from "../hosts/ComputerPicker";
 import { RouteInsetSurface } from "../RouteInsetSurface";
 import { RouteSurface, RouteSurfaceHeader } from "../RouteSurface";
 import { useOpenSynaraPlan } from "../settings/BillingSettingsPanel";
@@ -65,7 +64,6 @@ export function CanvasRouteGate({ children }: { children: ReactNode }) {
           <div className="no-drag flex min-w-0 flex-1 items-center gap-2">
             <CanvasIcon className="size-5 shrink-0" />
             <h1 className="text-ui-lg font-medium">{t("workspace:canvasTitle")}</h1>
-            <WorkspaceSurfaceComputerPicker path="/canvas" />
           </div>
         </RouteSurfaceHeader>
         {access === "locked" ? (

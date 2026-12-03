@@ -1,5 +1,4 @@
 import { makeCanvasLibraryTools } from "../canvasLibraryTools";
-import { GatewayToolError } from "../toolRuntime.ts";
 import { ProjectionThreadMessageRepository } from "../../persistence/Services/ProjectionThreadMessages.ts";
 /**
  * AgentGatewayLive - Synara app-control MCP tool surface.
@@ -102,7 +101,7 @@ import {
 } from "../followUpDispatchPolicy.ts";
 import { deliverGatewayCompletions } from "../completionDelivery.ts";
 import { recoverInterruptedAgentGatewayOperations } from "../startupRecovery.ts";
-import { appendThreadCreationRecap, makeCreateThreadsHandler } from "../creationCoordinator.ts";
+import { makeCreateThreadsHandler } from "../creationCoordinator.ts";
 import { makeHubWorkGateway } from "../hubWorkGateway";
 import { OrchestrationCommandReceiptRepository } from "../../persistence/Services/OrchestrationCommandReceipts";
 import { QueuedTurnPromotionRepository } from "../../persistence/Services/QueuedTurnPromotions";
@@ -464,15 +463,13 @@ export const makeAgentGateway = Effect.gen(function* () {
     context: ToolContext,
   ) =>
     Effect.gen(function* () {
-      const hubResult =
-        hubGateway && !context.remoteCaller ? yield* hubGateway.submit(input, context) : null;
+      const hubResult = hubGateway ? yield* hubGateway.submit(input, context) : null;
       if (hubResult) return hubResult;
       return yield* runCreateThreads(input, {
         kind: "provider-session",
         callerThreadId: context.callerThreadId,
         callerTurnId: context.callerTurnId,
         assertAuthority: context.assertCallerTurnActive,
-        ...(context.remoteCaller ? { remoteCaller: context.remoteCaller } : {}),
       });
     });
   const contextMessageIdsSchema = {
@@ -723,7 +720,7 @@ export const makeAgentGateway = Effect.gen(function* () {
         if (!isFollowUpMode(modeArg)) {
           throw new ToolInputError(`Argument "mode" must be "auto", "queue" or "steer".`);
         }
-        const caller = context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId));
+        const caller = yield* requireThreadShell(context.callerThreadId);
         const target = yield* requireThreadShell(threadId);
         yield* assertCallerMayDriveThread(caller, target);
         const principal =
@@ -763,7 +760,7 @@ export const makeAgentGateway = Effect.gen(function* () {
           requested: modeArg,
           target,
           hubFollowUp: sourceMessages.length > 0 && hubGateway != null,
-          selfSend: !context.remoteCaller && target.id === context.callerThreadId,
+          selfSend: target.id === context.callerThreadId,
         });
         const suffix = sourceMessages.length
           ? stableGatewayDigest(
@@ -799,7 +796,7 @@ export const makeAgentGateway = Effect.gen(function* () {
             : [];
         yield* context.assertCallerTurnActive();
         yield* assertCallerMayDriveThread(
-          context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId)),
+          yield* requireThreadShell(context.callerThreadId),
           yield* requireThreadShell(threadId),
         );
         const followupCommandId = CommandId.makeUnsafe(`agent:${suffix}:send`);
@@ -890,7 +887,7 @@ export const makeAgentGateway = Effect.gen(function* () {
     handler: (args, context) =>
       Effect.gen(function* () {
         const threadId = readStringArg(args, "threadId", { required: true })!;
-        const caller = context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId));
+        const caller = yield* requireThreadShell(context.callerThreadId);
         const target = yield* requireThreadShell(threadId);
         // Stopping a higher-privileged thread's work is still driving it.
         yield* assertCallerMayDriveThread(caller, target);
@@ -939,7 +936,7 @@ export const makeAgentGateway = Effect.gen(function* () {
       Effect.gen(function* () {
         const threadId = readStringArg(args, "threadId", { required: true })!;
         const title = readStringArg(args, "title", { required: true })!;
-        const caller = context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId));
+        const caller = yield* requireThreadShell(context.callerThreadId);
         const target = yield* requireThreadShell(threadId);
         yield* assertCallerMayDriveThread(caller, target);
         yield* context.assertCallerTurnActive();
@@ -1005,7 +1002,7 @@ export const makeAgentGateway = Effect.gen(function* () {
       Effect.gen(function* () {
         const threadId = readStringArg(args, "threadId") ?? context.callerThreadId;
         const reference = readStringArg(args, "reference", { required: true })!;
-        const caller = context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId));
+        const caller = yield* requireThreadShell(context.callerThreadId);
         const target = yield* requireThreadShell(threadId);
         yield* assertCallerMayDriveThread(caller, target);
         const cwd = yield* resolveThreadGitWorkspace(target);
@@ -1074,7 +1071,7 @@ export const makeAgentGateway = Effect.gen(function* () {
       Effect.gen(function* () {
         const threadId = readStringArg(args, "threadId") ?? context.callerThreadId;
         const url = readStringArg(args, "url", { required: true })!;
-        const caller = context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId));
+        const caller = yield* requireThreadShell(context.callerThreadId);
         const target = yield* requireThreadShell(threadId);
         yield* assertCallerMayDriveThread(caller, target);
         const wasLinked = visiblePullRequestLinks(target.pullRequests).some(
@@ -1120,7 +1117,7 @@ export const makeAgentGateway = Effect.gen(function* () {
         if (archived === undefined) {
           throw new ToolInputError(`Missing required argument "archived".`);
         }
-        const caller = context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId));
+        const caller = yield* requireThreadShell(context.callerThreadId);
         const target = yield* requireThreadShell(threadId);
         yield* assertCallerMayDriveThread(caller, target);
         yield* context.assertCallerTurnActive();
@@ -1204,7 +1201,7 @@ export const makeAgentGateway = Effect.gen(function* () {
           );
         }
         const goal = achieved || blocked ? "" : readThreadGoalArg(args);
-        const caller = context.remoteCaller ?? (yield* requireThreadShell(context.callerThreadId));
+        const caller = yield* requireThreadShell(context.callerThreadId);
         const target = yield* requireThreadShell(threadId);
         yield* assertCallerMayDriveThread(caller, target);
         if ((achieved || blocked) && (target.goal ?? "").trim().length === 0) {

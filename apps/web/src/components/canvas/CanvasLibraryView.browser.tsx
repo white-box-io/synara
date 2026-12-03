@@ -32,7 +32,6 @@ vi.mock("../RouteSurface", () => ({
 vi.mock("../RouteInsetSurface", () => ({
   RouteInsetSurface: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("../hosts/ComputerPicker", () => ({ WorkspaceSurfaceComputerPicker: () => null }));
 
 import type {
   CanvasFolder,

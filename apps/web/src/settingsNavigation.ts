@@ -11,7 +11,6 @@ import { KEYBINDINGS_ICON_NAME } from "~/lib/icons";
 
 export const SETTINGS_SECTION_IDS = [
   "general",
-  "profile",
   "accounts",
   "appearance",
   "layout",
@@ -70,7 +69,7 @@ export type SettingsNavItem = {
 };
 
 // Keep English source keys here: callers translate at render time, while section/row ids stay stable.
-// The pinned group (Profile, Accounts) sits above every titled group and has no visible
+// The pinned group (Accounts) sits above every titled group and has no visible
 // heading, the way an account row tops a system settings sidebar.
 export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   id: SettingsNavGroupId;
@@ -100,14 +99,6 @@ export function isSettingsSectionAvailable(
 }
 
 const ALL_SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
-  {
-    id: "profile",
-    group: "pinned",
-    label: "computer:nav_profile",
-    description: "settings:nav_profileDescription",
-    icon: "user",
-    eyebrow: "Your stats",
-  },
   {
     id: "accounts",
     group: "pinned",

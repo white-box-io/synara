@@ -29,7 +29,6 @@ vi.mock("../RouteSurface", () => ({
 vi.mock("../RouteInsetSurface", () => ({
   RouteInsetSurface: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("../hosts/ComputerPicker", () => ({ WorkspaceSurfaceComputerPicker: () => null }));
 
 import { ThreadId, type ServerConfig } from "@synara/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

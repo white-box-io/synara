@@ -718,29 +718,6 @@ describe("wsNativeApi", () => {
     expect(requestMock).toHaveBeenCalledWith(WS_METHODS.serverGetEnvironment);
   });
 
-  it("exposes and forwards the hosts namespace", async () => {
-    requestMock.mockResolvedValue(undefined);
-    const { createWsNativeApi } = await import("./wsNativeApi");
-
-    const api = createWsNativeApi() as ReturnType<typeof createWsNativeApi> & {
-      hosts: Record<string, (input?: unknown) => Promise<unknown>>;
-    };
-    const calls = [
-      ["listHosts", WS_METHODS.hostsList, undefined],
-      ["updateHost", WS_METHODS.hostsUpdate, { hostId: "host_1", discoverable: false }],
-      ["deleteHost", WS_METHODS.hostsDelete, { hostId: "host_1" }],
-    ] as const;
-
-    for (const [method, wsMethod, input] of calls) {
-      await api.hosts[method]?.(input);
-      expect(requestMock).toHaveBeenLastCalledWith(
-        wsMethod,
-        ...(input === undefined ? [] : [input]),
-      );
-    }
-    expect(Object.keys(api.hosts).toSorted()).toEqual(["deleteHost", "listHosts", "updateHost"]);
-  });
-
   it("uses websocket RPC for external MCP management in packaged and browser builds", async () => {
     requestMock
       .mockResolvedValueOnce([])

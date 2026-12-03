@@ -82,7 +82,6 @@ import {
 } from "./wsTransport";
 import { emitWsCompatibilityIssue, emitWsTransportState } from "./wsTransportEvents";
 import { fetchExecutionResource } from "./lib/wsHttpUrl";
-import type { HostsApi } from "./lib/hosts/api";
 import { normalizeProjectImportCatalog } from "./projectImport/normalizeCatalog";
 
 export type { WsThreadStreamFailure } from "./wsTransport";
@@ -587,7 +586,7 @@ export function createWsNativeApi(): NativeApi {
   transport.onThreadStreamFailure((failure) => {
     threadStreamFailureListeners.emit(failure);
   });
-  const api: NativeApi & { hosts: HostsApi } = {
+  const api: NativeApi = {
     dialogs: {
       pickFolder: async () => {
         const context = readExecutionContext();
@@ -998,41 +997,9 @@ export function createWsNativeApi(): NativeApi {
       onThreadEvent: orchestrationThreadEventListeners.subscribe,
     },
     account: {
-      status: () => controller.request(WS_METHODS.accountStatus),
       billingStatus: () => controller.request(WS_METHODS.accountBillingStatus),
       billingCheckout: (input) => controller.request(WS_METHODS.accountBillingCheckout, input),
       billingPortal: () => controller.request(WS_METHODS.accountBillingPortal),
-      sendOtp: (input) => controller.request(WS_METHODS.accountSendOtp, input),
-      // The input carries the emailed code — a credential. Pass it straight
-      // through: do not wrap, retry, or log it, and do not keep it after the
-      // promise settles.
-      authenticateOtp: (input) => controller.request(WS_METHODS.accountAuthenticateOtp, input),
-      beginSso: (input) => controller.request(WS_METHODS.accountBeginSso, input),
-      // No deadline: the server waits on the browser callback for as long as
-      // the attempt lives. If the socket drops, the sign-in still completed
-      // server-side — re-querying `status` on reconnect recovers it.
-      completeSso: (input, options) =>
-        controller.request(WS_METHODS.accountCompleteSso, input, {
-          timeoutMs: null,
-          ...(options?.signal ? { signal: options.signal } : {}),
-        }),
-      cancelSso: (input) => controller.request(WS_METHODS.accountCancelSso, input),
-      usageSummary: (input) => controller.request(WS_METHODS.accountUsageSummary, input),
-      saveInboxRecap: (input) => controller.request(WS_METHODS.accountSaveInboxRecap, input),
-      listInboxRecaps: (input) => controller.request(WS_METHODS.accountListInboxRecaps, input),
-      deleteInboxRecap: (input) => controller.request(WS_METHODS.accountDeleteInboxRecap, input),
-      updateProfile: (input) => controller.request(WS_METHODS.accountUpdateProfile, input),
-      uploadAvatar: (input) => controller.request(WS_METHODS.accountUploadAvatar, input),
-      deleteAvatar: () => controller.request(WS_METHODS.accountDeleteAvatar),
-      deleteAccount: (input) => controller.request(WS_METHODS.accountDelete, input),
-      signOut: () => controller.request(WS_METHODS.accountSignOut),
-      openVerificationUrl: (input) =>
-        controller.request(WS_METHODS.accountOpenVerificationUrl, input),
-    },
-    hosts: {
-      listHosts: () => controller.request(WS_METHODS.hostsList),
-      updateHost: (input) => controller.request(WS_METHODS.hostsUpdate, input),
-      deleteHost: (input) => controller.request(WS_METHODS.hostsDelete, input),
     },
     projectAgent: {
       getOverview: (input) => executionRequest(WS_METHODS.projectAgentGetOverview, input),

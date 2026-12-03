@@ -41,7 +41,6 @@ import { RenameDialog } from "../RenameDialog";
 import { RouteInsetSurface } from "../RouteInsetSurface";
 import { RouteSurface, RouteSurfaceHeader } from "../RouteSurface";
 import { SegmentedPicker } from "../SegmentedPicker";
-import { WorkspaceSurfaceComputerPicker } from "../hosts/ComputerPicker";
 import {
   ComposerPickerMenuPopup,
   ComposerPickerMenuSubPopup,
@@ -539,7 +538,6 @@ export default function CanvasLibraryView() {
           <div className="no-drag flex min-w-0 flex-1 items-center gap-2">
             <CanvasIcon className="size-5 shrink-0" />
             <h1 className="text-ui-lg font-medium">{t("workspace:canvasTitle")}</h1>
-            <WorkspaceSurfaceComputerPicker path="/canvas" />
             <div className="ms-auto flex items-center gap-2">
               <Button
                 size="sm"

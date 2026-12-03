@@ -1,4 +1,4 @@
-import type { ProviderKind, RemoteAgentCallerPolicy } from "@synara/contracts";
+import type { ProviderKind } from "@synara/contracts";
 import type { Effect } from "effect";
 
 import type { AgentGatewayTargetError } from "./targetResolver.ts";
@@ -42,7 +42,6 @@ export type AgentGatewayPrincipal = ProviderSessionPrincipal | ExternalClientPri
 
 export interface ToolContext {
   /** Authenticated peer delegation; never populated from MCP arguments. */
-  readonly remoteCaller?: RemoteAgentCallerPolicy;
   readonly principal: ProviderSessionPrincipal;
   readonly callerThreadId: string;
   /**

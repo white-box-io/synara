@@ -151,24 +151,6 @@ it.effect("accepts automation run action requests", () =>
   }),
 );
 
-it.effect("accepts every hosts namespace request", () =>
-  Effect.gen(function* () {
-    const requests = [
-      [WS_METHODS.hostsList, {}],
-      [WS_METHODS.hostsUpdate, { hostId: "host_1", discoverable: false, name: "Ada's Mac" }],
-      [WS_METHODS.hostsDelete, { hostId: "host_1" }],
-    ] as const;
-
-    for (const [method, input] of requests) {
-      const parsed = yield* decode(WebSocketRequest, {
-        id: `req-${method}`,
-        body: { _tag: method, ...input },
-      });
-      assert.strictEqual(parsed.body._tag, method);
-    }
-  }),
-);
-
 it.effect("accepts typed websocket push envelopes with sequence", () =>
   Effect.gen(function* () {
     const parsed = yield* decode(WsResponse, {

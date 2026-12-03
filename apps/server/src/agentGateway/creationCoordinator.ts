@@ -11,7 +11,6 @@ import {
   type ChatAttachment,
   type MessageId,
   type ModelSelection,
-  type RemoteAgentCallerPolicy,
   type OrchestrationThreadShell,
   type ProviderInteractionMode,
   type ProviderKind,
@@ -202,7 +201,6 @@ interface CreationCoordinatorDependencies {
 export type GatewayCreationContext =
   | {
       readonly kind: "provider-session";
-      readonly remoteCaller?: RemoteAgentCallerPolicy;
       readonly callerThreadId: string;
       readonly callerTurnId: string | null;
       readonly assertAuthority: () => Effect.Effect<void, GatewayToolError>;
@@ -424,7 +422,7 @@ export const makeCreateThreadsHandler = Effect.fn(function* (
         );
       }
       if (
-        (context.kind !== "provider-session" || context.remoteCaller) &&
+        context.kind !== "provider-session" &&
         (input.resumeCreatorOnComplete ||
           input.threads.some((spec) => spec.notifyCreatorOnComplete))
       ) {
@@ -442,11 +440,9 @@ export const makeCreateThreadsHandler = Effect.fn(function* (
             ? `hub-work:${context.workItemId}`
             : null;
       const caller =
-        context.kind === "provider-session" && context.remoteCaller
-          ? context.remoteCaller
-          : context.kind !== "external-client"
-            ? yield* requireThreadShell(context.callerThreadId)
-            : null;
+        context.kind !== "external-client"
+          ? yield* requireThreadShell(context.callerThreadId)
+          : null;
       const operationId = `gateway:create:${stableGatewayDigest({
         principalKind: context.kind,
         principalId:
@@ -573,7 +569,7 @@ export const makeCreateThreadsHandler = Effect.fn(function* (
       let resumeContextJson: string | undefined;
       // A batch a local thread creates for itself resumes that thread by default.
       // Hub work, external integrations and other computers keep their own delivery.
-      const creatorOwned = context.kind === "provider-session" && !context.remoteCaller;
+      const creatorOwned = context.kind === "provider-session";
       // Asking only for passive delivery keeps its meaning: the result waits for the next turn.
       const passiveOnly = input.threads.some((spec) => spec.notifyCreatorOnComplete === true);
       // An active goal restarts the creator after every turn, so ending the turn early
@@ -639,11 +635,7 @@ export const makeCreateThreadsHandler = Effect.fn(function* (
 
       const prepared = yield* Effect.forEach(input.threads, (spec, index) =>
         Effect.gen(function* () {
-          if (
-            (context.kind === "external-client" ||
-              (context.kind === "provider-session" && context.remoteCaller)) &&
-            spec.projectId === undefined
-          ) {
+          if (context.kind === "external-client" && spec.projectId === undefined) {
             return yield* Effect.fail(
               new ToolInputError("Creating on another scope requires an explicit projectId."),
             );
@@ -1301,13 +1293,7 @@ export const makeCreateThreadsHandler = Effect.fn(function* (
 
                   const interactionMode = interactionModeForGatewayTarget(entry.target);
                   yield* context.assertAuthority();
-                  // Remote caller roles were checked by their owning server. Their replay
-                  // identity is not a local thread and must not resolve against this DB.
-                  if (
-                    context.kind !== "external-client" &&
-                    !(context.kind === "provider-session" && context.remoteCaller) &&
-                    assertCreateTargetProject
-                  ) {
+                  if (context.kind !== "external-client" && assertCreateTargetProject) {
                     yield* assertCreateTargetProject({
                       callerThreadId: context.callerThreadId,
                       targetProjectId: entry.projectId,
@@ -1328,8 +1314,7 @@ export const makeCreateThreadsHandler = Effect.fn(function* (
                       worktreePath,
                       creationSource:
                         context.kind === "external-client" ? "external_mcp" : "synara_mcp",
-                      ...(context.kind !== "external-client" &&
-                      !(context.kind === "provider-session" && context.remoteCaller)
+                      ...(context.kind !== "external-client"
                         ? {
                             sourceThreadId: ThreadId.makeUnsafe(context.callerThreadId),
                             ...((
@@ -1477,7 +1462,7 @@ export const makeCreateThreadsHandler = Effect.fn(function* (
 
       if (outcome.kind === "replay") return outcome.result;
       const result = outcome.result;
-      if (context.kind === "provider-session" && !context.remoteCaller) {
+      if (context.kind === "provider-session") {
         yield* appendThreadCreationRecap(orchestrationEngine, {
           callerThreadId: context.callerThreadId,
           callerTurnId: callerTurnId!,

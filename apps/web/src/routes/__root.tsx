@@ -1,6 +1,5 @@
 import { readWorkspaceFrame } from "../lib/hosts/workspaceFrame";
 import { subscribeWorkspaceKeybindings } from "../lib/hosts/workspaceKeybindings";
-import { onControllerStateChange } from "../lib/hosts/connectionClients";
 import { EditorDirtyRouteGuard } from "../components/EditorDirtyRouteGuard";
 import {
   ORCHESTRATION_STREAM_OVERFLOW_CODE,
@@ -59,7 +58,6 @@ import {
   isSessionOrLatestTurnRunning,
   isSessionOrLatestTurnStartingOrRunning,
 } from "../session-logic";
-import { GlobalAccountDialogs } from "../components/account/GlobalAccountDialogs";
 const FeedbackDialog = lazy(() =>
   import("../components/FeedbackDialog").then((module) => ({
     default: module.FeedbackDialog,
@@ -80,7 +78,6 @@ import { useFeatureFlags } from "../featureFlags";
 import { useFocusedChatContext } from "../focusedChatContext";
 import { useFeedbackDialogStore } from "../feedbackDialogStore";
 import type { FeedbackThreadContext } from "../feedback";
-import { invalidateAccountStatus } from "../lib/accountReactQuery";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import {
   invalidateProviderUsageQueries,
@@ -406,7 +403,6 @@ function RootRouteView() {
           <GlobalShortcutsDialog />
           <BrowserVaultDialog />
           <GlobalFeedbackDialog />
-          <GlobalAccountDialogs />
           {!readWorkspaceFrame() && <GlobalWhatsNewSurface />}
           <TaskCompletionNotifications />
           {/* Subscribes only while the host serves the canvas (Synara Pro). */}
@@ -3067,9 +3063,6 @@ function EventRouter() {
         });
       }
     });
-    const unsubControllerState = onControllerStateChange((state) => {
-      if (state === "open") void invalidateAccountStatus(queryClient).catch(() => undefined);
-    });
     const unsubServerSettingsUpdated = onServerSettingsUpdated((payload) => {
       const previousSettings = queryClient.getQueryData<ServerSettingsView>(
         serverQueryKeys.settings(),
@@ -3274,7 +3267,6 @@ function EventRouter() {
       unsubServerConfigUpdated();
       unsubWorkspaceKeybindings?.();
       unsubProviderStatusesUpdated();
-      unsubControllerState();
       unsubTransportOpenCount();
       unsubServerSettingsUpdated();
     };

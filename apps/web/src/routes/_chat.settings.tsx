@@ -41,7 +41,6 @@ import {
 } from "../components/settings/KeyboardShortcutsSettingsPanel";
 import { McpConnectorsSettingsPanel } from "../components/settings/McpConnectorsSettingsPanel";
 import { ModelsSettingsPanel } from "../components/settings/ModelsSettingsPanel";
-import { ProfileSettingsPanel } from "../components/settings/ProfileSettingsPanel";
 import { ProvidersSettingsPanel } from "../components/settings/providers/ProvidersSettingsPanel";
 import { SkillsSettingsPanel } from "../components/settings/SkillsSettingsPanel";
 import { UsageSettingsPanel } from "../components/settings/UsageSettingsPanel";
@@ -178,8 +177,6 @@ function SettingsRouteView() {
             <KeybindingsFileSettingsSection resetEpoch={resetEpoch} />
           </div>
         );
-      case "profile":
-        return <ProfileSettingsPanel />;
       case "skills":
         return <SkillsSettingsPanel />;
       case "usage":
@@ -236,45 +233,41 @@ function SettingsRouteView() {
                 "mx-auto w-full px-6 py-8",
                 activeSection === "connectors" || activeSection === "usage"
                   ? "max-w-4xl"
-                  : activeSection === "profile"
-                    ? "max-w-3xl"
-                    : "max-w-2xl",
+                  : "max-w-2xl",
               )}
             >
-              {activeSection !== "profile" ? (
-                <div className="mb-8 flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight text-foreground">
-                      {t(activeSectionItem.label)}
-                      {activeSectionItem.badge ? (
-                        <Badge
-                          variant="outline"
-                          className="rounded-full px-2 font-normal tracking-normal text-muted-foreground"
-                        >
-                          {t(activeSectionItem.badge)}
-                        </Badge>
-                      ) : null}
-                    </h1>
-                    <p className="mt-1.5 text-ui leading-relaxed text-muted-foreground">
-                      {t(activeSectionItem.description)}
-                    </p>
-                  </div>
-                  {activeSection === "shortcuts" ? (
-                    <KeyboardShortcutsResetButton />
-                  ) : isController ? (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      className="shrink-0"
-                      disabled={changedSettingLabels.length === 0}
-                      onClick={() => void restoreDefaults()}
-                    >
-                      <ResetIcon className="size-3.5" />
-                      {t("settings:advanced_restoreDefaults")}
-                    </Button>
-                  ) : null}
+              <div className="mb-8 flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h1 className="flex items-center gap-2 text-xl font-medium tracking-tight text-foreground">
+                    {t(activeSectionItem.label)}
+                    {activeSectionItem.badge ? (
+                      <Badge
+                        variant="outline"
+                        className="rounded-full px-2 font-normal tracking-normal text-muted-foreground"
+                      >
+                        {t(activeSectionItem.badge)}
+                      </Badge>
+                    ) : null}
+                  </h1>
+                  <p className="mt-1.5 text-ui leading-relaxed text-muted-foreground">
+                    {t(activeSectionItem.description)}
+                  </p>
                 </div>
-              ) : null}
+                {activeSection === "shortcuts" ? (
+                  <KeyboardShortcutsResetButton />
+                ) : isController ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    className="shrink-0"
+                    disabled={changedSettingLabels.length === 0}
+                    onClick={() => void restoreDefaults()}
+                  >
+                    <ResetIcon className="size-3.5" />
+                    {t("settings:advanced_restoreDefaults")}
+                  </Button>
+                ) : null}
+              </div>
 
               {renderRouteOwnedPanel()}
               {/* These workflow owners stay mounted so drafts, request guards, and pending

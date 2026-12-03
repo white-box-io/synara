@@ -1,5 +1,3 @@
-import { accountStateDirectory } from "./accountAuth";
-import { accountProfileSyncUnavailableReason } from "./remoteFeaturePolicy";
 /**
  * CliConfig - CLI/runtime bootstrap service definitions.
  *
@@ -21,7 +19,6 @@ import {
   ServiceMap,
   Stream,
 } from "effect";
-import * as SqlClient from "effect/unstable/sql/SqlClient";
 import { Command, Flag } from "effect/unstable/cli";
 import type { ServerSettings } from "@synara/contracts";
 import { NetService } from "@synara/shared/Net";
@@ -83,27 +80,7 @@ import {
   verifyServerRuntime,
 } from "./externalMcp/bridge";
 import { externalMcpLauncher, externalMcpShellCommand } from "./externalMcp/launcher";
-import {
-  ACCOUNT_URL_ENV_NAME,
-  resolveAccountUrl,
-  resolveAuthLoginAccountUrl,
-  runAuthLogin,
-  runDeviceCodeHostLink,
-  runAuthLogout,
-  runStatus,
-} from "./accountAuth";
-import {
-  createAccountUsageReporter,
-  isAccountUsageRelevantEventType,
-} from "./accountUsageReporter";
-import { registerAccountUsageReporterNudge } from "./accountUsageReporterRegistry";
-import { createAccountInboxReporter } from "./accountInboxReporter";
-import { RecapStatsQuery } from "./recapStats";
 import { canvasTurnEndedThread, endCanvasAgentTurn } from "./agentGateway/canvasLibraryTools";
-import { isServerBetaFeatureEnabled } from "./betaFeatureGate";
-import { ACCOUNT_INBOX_BETA_FEATURE } from "@synara/shared/betaFeatures";
-import { accountProBillingSource, createProEntitlementMonitor } from "./proEntitlement";
-import { registerProEntitlement } from "./proEntitlementRegistry";
 import { fetchSynaraServerStatus, formatSynaraServerStatus } from "./serverStatusCli";
 import {
   embeddedMigrationRuntimeSourceDigest,
@@ -466,20 +443,6 @@ const makeServerProgram = (input: CliInput) =>
     yield* cliConfig.fixPath;
 
     const config = yield* ServerConfig;
-    // Synara Pro (the design canvas): restore the last confirmation for the signed-in account
-    // from disk before serving it, then re-check the subscription in the background.
-    const proEntitlement = createProEntitlementMonitor({
-      stateDir: accountStateDirectory(config.baseDir, config.devUrl),
-      ...accountProBillingSource({ baseDir: config.baseDir, devUrl: config.devUrl }),
-    });
-    yield* Effect.promise(() => proEntitlement.start());
-    registerProEntitlement(proEntitlement);
-    yield* Effect.addFinalizer(() =>
-      Effect.promise(async () => {
-        registerProEntitlement(undefined);
-        await proEntitlement.stop();
-      }),
-    );
     yield* Effect.sync(() => startServerMemoryDiagnostics({ mode: config.mode }));
     // Usage snapshots read local archives, and live usage reads call the provider, in
     // promises that no request owns. Stop them on shutdown, and refuse new ones from then
@@ -541,42 +504,6 @@ const makeServerProgram = (input: CliInput) =>
           : Effect.void;
       }),
     );
-    if (isServerBetaFeatureEnabled(ACCOUNT_INBOX_BETA_FEATURE)) {
-      const inboxReporter = createAccountInboxReporter({
-        sql: yield* SqlClient.SqlClient,
-        recapQuery: yield* RecapStatsQuery,
-        baseDir: config.baseDir,
-        ...(config.devUrl ? { devUrl: config.devUrl } : {}),
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(() => inboxReporter.stop()));
-    }
-    // Event-driven account usage sync: every committed usage-relevant domain
-    // event nudges the reporter, which debounces, recomputes recent per-minute
-    // buckets from the local projections, and pushes absolute values to the
-    // account. Best-effort and fully inert while signed out — like the host
-    // registration above, it must never delay or fail a boot.
-    if (!accountProfileSyncUnavailableReason()) {
-      const usageReporterSql = yield* SqlClient.SqlClient;
-      const accountUsageReporter = createAccountUsageReporter({
-        sql: usageReporterSql,
-        baseDir: config.baseDir,
-        ...(config.devUrl ? { devUrl: config.devUrl } : {}),
-      });
-      registerAccountUsageReporterNudge(() => void accountUsageReporter.flushNow());
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          registerAccountUsageReporterNudge(undefined);
-          accountUsageReporter.stop();
-        }),
-      );
-      yield* Effect.forkChild(
-        Stream.runForEach(orchestrationEngine.streamDomainEvents, (event) =>
-          isAccountUsageRelevantEventType(event.type)
-            ? Effect.sync(() => accountUsageReporter.notifyActivity())
-            : Effect.void,
-        ),
-      );
-    }
     // Optional Claude OAuth keepalive. Disabled by default because it touches
     // Claude Code auth data in the background; users can opt in with
     // SYNARA_CLAUDE_KEEPALIVE=1.
@@ -869,120 +796,9 @@ const mcpCommand = Command.make("mcp").pipe(
   Command.withSubcommands([mcpServeCommand, mcpPairCommand]),
 );
 
-const accountUrlFlag = Flag.string("account-url").pipe(
-  Flag.withDescription(`Synara account server to talk to (overrides ${ACCOUNT_URL_ENV_NAME}).`),
-  Flag.optional,
-);
-
-const requireAccountUrl = (flag: Option.Option<string>) =>
-  Effect.gen(function* () {
-    const accountUrl = resolveAccountUrl({ flag: Option.getOrUndefined(flag) });
-    if (!accountUrl) {
-      return yield* new StartupError({
-        message: `Account features are not configured — set ${ACCOUNT_URL_ENV_NAME} or pass --account-url.`,
-      });
-    }
-    return accountUrl;
-  });
-
-// `--account-url` lives only on the base `auth` command: the Effect CLI rejects
-// a flag declared on both a parent and its subcommand, so `logout` reads the
-// parsed value out of the parent's context (same shape as `--home-dir` above).
-const baseAuthCommand = Command.make("auth", {
-  accountUrl: accountUrlFlag,
-  deviceCode: Flag.boolean("device-code").pipe(
-    Flag.withDescription("Link a headless host using a browser approval code."),
-  ),
-}).pipe(Command.withDescription("Link this machine as an account host."));
-
-const authLogoutCommand = Command.make("logout", {}, () =>
-  Effect.gen(function* () {
-    const root = yield* baseServerCommand;
-    const baseDir = resolveExternalMcpBaseDir(Option.getOrUndefined(root.synaraHome));
-    // No `--account-url` gate: logout uses the URL stored at login, so it must
-    // keep working after the ambient env var is unset.
-    yield* Effect.tryPromise({
-      try: () => runAuthLogout({ baseDir }),
-      catch: (cause) => new StartupError({ message: "Sign-out failed.", cause }),
-    });
-  }),
-).pipe(
-  Command.withDescription(
-    "Sign this machine out, deregistering the host and deleting credentials.",
-  ),
-);
-
-const authCommand = baseAuthCommand.pipe(
-  Command.withHandler(({ accountUrl, deviceCode }) =>
-    Effect.gen(function* () {
-      const root = yield* baseServerCommand;
-      const baseDir = resolveExternalMcpBaseDir(Option.getOrUndefined(root.synaraHome));
-      if (deviceCode) {
-        const resolved = yield* requireAccountUrl(accountUrl);
-        yield* Effect.tryPromise({
-          try: () =>
-            runDeviceCodeHostLink({
-              accountUrl: resolved,
-              baseDir,
-              ...(Option.isSome(root.devUrl) ? { devUrl: root.devUrl.value } : {}),
-            }),
-          catch: (cause) => new StartupError({ message: "Device-code host link failed.", cause }),
-        });
-        return;
-      }
-      // Once a session exists, the URL stored at sign-in wins (as refresh,
-      // status, and logout already do): the stored tokens belong to THAT
-      // service, and a conflicting explicit URL is refused rather than
-      // silently sending them elsewhere. Only with no session does the
-      // explicit flag/env requirement below apply.
-      const sessionUrl = yield* Effect.tryPromise({
-        try: () =>
-          resolveAuthLoginAccountUrl({
-            baseDir,
-            explicitUrl: resolveAccountUrl({ flag: Option.getOrUndefined(accountUrl) }),
-          }),
-        catch: (cause) =>
-          new StartupError({
-            message: cause instanceof Error ? cause.message : "Host registration failed.",
-            cause,
-          }),
-      });
-      const resolved = sessionUrl !== undefined ? sessionUrl : yield* requireAccountUrl(accountUrl);
-      yield* Effect.tryPromise({
-        try: () =>
-          runAuthLogin({
-            accountUrl: resolved,
-            baseDir,
-            ...(Option.isSome(root.devUrl) ? { devUrl: root.devUrl.value } : {}),
-          }),
-        catch: (cause) => new StartupError({ message: "Host registration failed.", cause }),
-      });
-    }),
-  ),
-  Command.withSubcommands([authLogoutCommand]),
-);
-
-const statusCommand = Command.make("status", { accountUrl: accountUrlFlag }, ({ accountUrl }) =>
-  Effect.gen(function* () {
-    const parent = yield* baseServerCommand;
-    const baseDir = resolveExternalMcpBaseDir(Option.getOrUndefined(parent.synaraHome));
-    yield* Effect.tryPromise({
-      try: () =>
-        runStatus({
-          accountUrl: resolveAccountUrl({ flag: Option.getOrUndefined(accountUrl) }),
-          baseDir,
-          ...(Option.isSome(parent.devUrl) ? { devUrl: parent.devUrl.value } : {}),
-        }),
-      catch: (cause) => new StartupError({ message: "Failed to read account status.", cause }),
-    });
-  }),
-).pipe(
-  Command.withDescription("Show the signed-in account, this host, and every registered host."),
-);
-
 const serverCommand = baseServerCommand.pipe(
   Command.withHandler((input) => makeServerProgram(input)),
-  Command.withSubcommands([serverToolsCommand, mcpCommand, authCommand, statusCommand]),
+  Command.withSubcommands([serverToolsCommand, mcpCommand]),
 );
 
 export const synaraCli = serverCommand;

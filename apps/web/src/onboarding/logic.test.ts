@@ -38,33 +38,9 @@ const RECONCILE_BASE = {
 } as const;
 
 describe("onboarding steps", () => {
-  const FULL = resolveOnboardingSteps({
-    remoteAvailable: true,
-    offerAccount: true,
-    signedIn: true,
-    offerImport: false,
-  });
+  const FULL = resolveOnboardingSteps({ offerImport: false });
 
   it("shows only the local steps, with the hello step before ready", () => {
-    expect(
-      resolveOnboardingSteps({
-        remoteAvailable: false,
-        offerAccount: true,
-        signedIn: true,
-        offerImport: false,
-      }),
-    ).toEqual(["welcome", "agents", "tasks", "hello", "ready"]);
-  });
-
-  it("never shows the cloud steps (pocket, account, pair), even when remote is available", () => {
-    expect(
-      resolveOnboardingSteps({
-        remoteAvailable: true,
-        offerAccount: true,
-        signedIn: false,
-        offerImport: false,
-      }),
-    ).toEqual(["welcome", "agents", "tasks", "hello", "ready"]);
     expect(FULL).toEqual(["welcome", "agents", "tasks", "hello", "ready"]);
   });
 
@@ -76,14 +52,8 @@ describe("onboarding steps", () => {
   });
 
   it("skips steps this run does not show, even from a step that just left the list", () => {
-    const signedOut = resolveOnboardingSteps({
-      remoteAvailable: true,
-      offerAccount: true,
-      signedIn: false,
-      offerImport: false,
-    });
-    expect(nextOnboardingStep(signedOut, "account")).toBe("ready");
-    expect(previousOnboardingStep(signedOut, "ready")).toBe("hello");
+    expect(nextOnboardingStep(FULL, "import")).toBe("tasks");
+    expect(previousOnboardingStep(FULL, "ready")).toBe("hello");
   });
 
   it("places the import step after the agents while a Codex or Claude Code scan can still find work", () => {
@@ -97,9 +67,6 @@ describe("onboarding steps", () => {
       false,
     );
     const withImport = resolveOnboardingSteps({
-      remoteAvailable: false,
-      offerAccount: true,
-      signedIn: true,
       offerImport: true,
     });
     expect(withImport).toEqual(["welcome", "agents", "import", "tasks", "hello", "ready"]);
@@ -107,9 +74,6 @@ describe("onboarding steps", () => {
     expect(
       nextOnboardingStep(
         resolveOnboardingSteps({
-          remoteAvailable: false,
-          offerAccount: true,
-          signedIn: true,
           offerImport: false,
         }),
         "import",

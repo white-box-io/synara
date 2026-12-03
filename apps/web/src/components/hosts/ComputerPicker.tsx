@@ -1,21 +1,19 @@
 import { describeErrorMessage } from "@synara/shared/errorMessages";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { appHistory } from "../../appNavigation";
-import { useHandleNewChat } from "../../hooks/useHandleNewChat";
 import { readExecutionContext } from "../../lib/hosts/executionContext";
-import { readWorkspaceFrame, workspaceRoute } from "../../lib/hosts/workspaceFrame";
+import { readWorkspaceFrame } from "../../lib/hosts/workspaceFrame";
 import {
   readWorkspaceSessions,
   subscribeWorkspaceSessions,
 } from "../../lib/hosts/workspaceSessions";
-import { CheckIcon, DeviceComputerIcon } from "../../lib/icons";
+import { CheckIcon } from "../../lib/icons";
 import { cn } from "../../lib/utils";
 import { hoverRevealHideClassName } from "../../rowHoverReveal";
 import { RowHoverActions } from "../RowHoverActions";
 import { buttonVariants } from "../ui/button";
 import { PickerTriggerButton } from "../chat/PickerTriggerButton";
 import { ComposerPickerMenuPopup } from "../chat/ComposerPickerMenuPopup";
-import { COMPOSER_TOOLBAR_CHIP_TRIGGER_CLASS_NAME } from "../chat/composerPickerStyles";
 import { Menu, MenuItem, MenuTrigger } from "../ui/menu";
 import { toastManager } from "../ui/toast";
 import { settleAfter } from "~/lib/settle";
@@ -222,123 +220,5 @@ export function ComputerPicker({
         )}
       </ComposerPickerMenuPopup>
     </Menu>
-  );
-}
-
-/** Open the selected computer's overview without carrying another owner's IDs or filters. */
-export function WorkspaceSurfaceComputerPicker({
-  path,
-}: {
-  path: "/canvas" | "/tasks" | "/kanban" | "/inbox" | "/pull-requests";
-}) {
-  const { computers, localId, currentId, navigate, reconnect } = useWorkspaceComputers();
-  const frame = readWorkspaceFrame();
-  if (readExecutionContext()?.controller.capabilities.remoteConnections !== true) return null;
-  const select = (environmentId: string) => {
-    if (environmentId === currentId) return;
-    if (environmentId === localId) {
-      navigate(path);
-      return;
-    }
-    const session = (frame?.controller.sessions ?? readWorkspaceSessions)().find(
-      (item) => item.host.executionScope.environmentId === environmentId,
-    );
-    if (!session?.navigation || session.error || session.summary?.state !== "open") {
-      toastManager.add({
-        type: "error",
-        title: "Computer unavailable",
-        description: "Reconnect this computer and try again.",
-      });
-      return;
-    }
-    navigate(workspaceRoute(environmentId, path));
-  };
-  return (
-    <div className="min-w-0 [-webkit-app-region:no-drag]">
-      <ComputerPicker
-        computers={computers}
-        value={currentId}
-        onChange={select}
-        onReconnect={reconnect}
-      />
-    </div>
-  );
-}
-
-/** The main window's Settings route resolves `computer` and opens host-owned sections on it. */
-/**
- * Opens a new chat on the chosen computer and returns the route to show, or null when the
- * local new-chat flow already navigated. Throws with a user-facing message on failure.
- */
-async function openComputerNewChat(input: {
-  environmentId: string;
-  localId: string;
-  frame: ReturnType<typeof readWorkspaceFrame>;
-  sessions: ReturnType<typeof readWorkspaceSessions>;
-  handleNewChat: ReturnType<typeof useHandleNewChat>["handleNewChat"];
-}): Promise<string | null> {
-  const { environmentId, frame, sessions } = input;
-  if (environmentId === input.localId) {
-    if (frame) return await frame.controller.newChat();
-    const result = await input.handleNewChat();
-    if (!result.ok) throw new Error(result.error);
-    return null;
-  }
-  const session = sessions.find((item) => item.host.executionScope.environmentId === environmentId);
-  const navigation = session?.navigation;
-  if (!navigation || session?.summary?.state !== "open")
-    throw new Error("This computer is not connected.");
-  const path = await navigation.newChat();
-  const current = (frame?.controller.sessions ?? readWorkspaceSessions)();
-  if (!current.some((item) => item.host === session.host && item.navigation === navigation))
-    throw new Error("The connection changed. Choose the computer again.");
-  return workspaceRoute(environmentId, path);
-}
-
-/** Selecting another computer opens its own draft; it never migrates the current one. */
-export function NewChatComputerPicker() {
-  const { computers, sessions, localId, currentId, navigate, reconnect } = useWorkspaceComputers();
-  const { handleNewChat } = useHandleNewChat();
-  const [busy, setBusy] = useState(false);
-  const frame = readWorkspaceFrame();
-  if (readExecutionContext()?.controller.capabilities.remoteConnections !== true) return null;
-  const select = async (environmentId: string) => {
-    if (busy || environmentId === currentId) return;
-    setBusy(true);
-    await settleAfter(
-      async () => {
-        try {
-          const path = await openComputerNewChat({
-            environmentId,
-            localId,
-            frame,
-            sessions,
-            handleNewChat,
-          });
-          if (path !== null) navigate(path);
-        } catch (error) {
-          toastManager.add({
-            type: "error",
-            title: "Could not open chat",
-            description: error instanceof Error ? error.message : "Try again.",
-          });
-        }
-      },
-      () => setBusy(false),
-    );
-  };
-  return (
-    <ComputerPicker
-      computers={computers}
-      value={currentId}
-      disabled={busy}
-      purpose="Run on"
-      onChange={(id) => void select(id)}
-      onReconnect={reconnect}
-      // Same icon, primary text, capsule hover and no chevron as the project chip beside it.
-      triggerClassName={COMPOSER_TOOLBAR_CHIP_TRIGGER_CLASS_NAME}
-      triggerIcon={<DeviceComputerIcon className="size-3.5" />}
-      hideChevron
-    />
   );
 }

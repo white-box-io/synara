@@ -10,28 +10,23 @@ import type { AccountBillingStatus, AccountStatus } from "@synara/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { useAccount } from "~/hooks/useAccount";
 import { getFormatLocale, t } from "~/i18n";
 import { ACCOUNT_BILLING_ENABLED } from "~/lib/accountBillingFlag";
-import { accountBillingQueryOptions } from "~/lib/accountReactQuery";
 import {
   formatBillingPrice,
   isPolarBillingUrl,
   runAccountBillingOperation,
 } from "~/lib/accountBilling";
-import { accountErrorMessage, readAccountErrorCode } from "~/lib/accountLogic";
 import { accountStatusScope } from "~/lib/hosts/controlQueryScope";
 import {
   BellIcon,
   BotIcon,
-  ChevronRightIcon,
   DeviceComputerIcon,
   DeviceMobileIcon,
   ExternalLinkIcon,
   UserIcon,
 } from "~/lib/icons";
 import { ensureNativeApi } from "~/nativeApi";
-import { useAccountDialogStore } from "../account/accountDialogStore";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { cn } from "~/lib/utils";
@@ -40,6 +35,22 @@ import { SettingsCard, SettingsListRow, SettingsSectionShell } from "./SettingsP
 import { settleAfter } from "~/lib/settle";
 
 type BillingPlan = AccountBillingStatus["plans"][number];
+
+// Synara has no account, so billing is never signed in; step 3 removes this panel.
+const NO_ACCOUNT_STATUS: AccountStatus | null = null;
+
+function accountBillingQueryOptions(status: AccountStatus | null) {
+  return {
+    queryKey: [
+      "account",
+      "billing",
+      accountStatusScope(status ?? { state: "signed-out" }),
+    ] as const,
+    queryFn: () => ensureNativeApi().account.billingStatus(),
+    enabled: status?.state === "signed-in",
+    retry: false,
+  };
+}
 
 /** What Alto adds on top of Free; mirrors the plan list on trysynara.com/pricing. */
 const ALTO_FEATURES: ReadonlyArray<{
@@ -86,7 +97,7 @@ export function useOpenSynaraPlan() {
  * never flashes a guess.
  */
 export function useSynaraPlan(): { readonly granted: boolean; readonly open: () => void } | null {
-  const { status } = useAccount();
+  const status = NO_ACCOUNT_STATUS;
   const signedIn = status?.state === "signed-in";
   const query = useQuery({
     ...accountBillingQueryOptions(status),
@@ -98,7 +109,7 @@ export function useSynaraPlan(): { readonly granted: boolean; readonly open: () 
 }
 
 export function BillingSettingsPanel() {
-  const { status } = useAccount();
+  const status = NO_ACCOUNT_STATUS;
   const scope = accountStatusScope(status ?? { state: "signed-out" });
   return <BillingAccountPanel key={scope} status={status} scope={scope} />;
 }
@@ -115,7 +126,6 @@ function assertVerifiedBillingRedirect(
 
 function BillingAccountPanel({ status, scope }: { status: AccountStatus | null; scope: string }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const query = useQuery(accountBillingQueryOptions(status));
   const [pending, setPending] = useState(false);
   // `opened` asks the user to refresh once they are back from the browser.
@@ -152,13 +162,13 @@ function BillingAccountPanel({ status, scope }: { status: AccountStatus | null; 
               opened: true,
             });
           }
-        } catch (cause) {
+        } catch {
           if (mounted.current) {
             const fallback = sandbox
               ? t("settings:testBillingOpenFailed")
               : t("settings:billingOpenFailed");
             setMessage({
-              text: readAccountErrorCode(cause) ? accountErrorMessage(cause, fallback) : fallback,
+              text: fallback,
               opened: false,
             });
           }
@@ -189,19 +199,7 @@ function BillingAccountPanel({ status, scope }: { status: AccountStatus | null; 
     >
       {!signedIn ? (
         <SettingsCard>
-          <SettingsListRow
-            title="Sign in to subscribe"
-            actions={
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!status}
-                onClick={() => useAccountDialogStore.getState().openSignIn()}
-              >
-                Sign in
-              </Button>
-            }
-          />
+          <SettingsListRow title="Billing is unavailable" />
         </SettingsCard>
       ) : query.isPending ? (
         <SettingsCard>
@@ -254,7 +252,6 @@ function BillingAccountPanel({ status, scope }: { status: AccountStatus | null; 
               billing={billing}
               disabled={pending}
               onManage={() => void openBilling()}
-              onOpenSection={(section) => void navigate({ to: "/settings", search: { section } })}
             />
           ) : (
             // Anyone with no plan on offer right now: never an empty section.
@@ -405,7 +402,6 @@ function ActiveAltoCard(props: {
   billing: AccountBillingStatus;
   disabled: boolean;
   onManage: () => void;
-  onOpenSection: (section: "profile") => void;
 }) {
   const { billing } = props;
   const ending = billing.cancelAtPeriodEnd;
@@ -434,16 +430,6 @@ function ActiveAltoCard(props: {
               <ExternalLinkIcon />
             </Button>
           ) : null
-        }
-      />
-      <SettingsListRow
-        title="Public page"
-        description="Share your usage at trysynara.com/@handle."
-        actions={
-          <Button variant="ghost" size="sm" onClick={() => props.onOpenSection("profile")}>
-            Profile
-            <ChevronRightIcon />
-          </Button>
         }
       />
     </SettingsCard>
