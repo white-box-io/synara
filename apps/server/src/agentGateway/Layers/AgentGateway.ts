@@ -1820,7 +1820,7 @@ export const makeAgentGateway = Effect.gen(function* () {
   });
 
   const tools: ReadonlyArray<ToolEntry> = [
-    // Stable and Beta; each canvas tool withholds itself without Synara Pro (designCanvasToolRefusal).
+    // Available in Stable and Beta.
     ...canvasTools,
     ...readTools,
     ...diagnosticTools,

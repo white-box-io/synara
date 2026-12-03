@@ -996,11 +996,6 @@ export function createWsNativeApi(): NativeApi {
       onShellEvent: orchestrationShellEventListeners.subscribe,
       onThreadEvent: orchestrationThreadEventListeners.subscribe,
     },
-    account: {
-      billingStatus: () => controller.request(WS_METHODS.accountBillingStatus),
-      billingCheckout: (input) => controller.request(WS_METHODS.accountBillingCheckout, input),
-      billingPortal: () => controller.request(WS_METHODS.accountBillingPortal),
-    },
     projectAgent: {
       getOverview: (input) => executionRequest(WS_METHODS.projectAgentGetOverview, input),
       listSummaries: (input = {}) => executionRequest(WS_METHODS.projectAgentListSummaries, input),

@@ -22,7 +22,6 @@ import {
   type ShortcutSheetContext,
   type ShortcutSheetSection,
 } from "../shortcutsSheet";
-import { useDesignCanvasAccess } from "./canvas/designCanvasAccess";
 import type { ProjectScript } from "../types";
 import { useTranslation } from "~/i18n";
 
@@ -73,14 +72,12 @@ function ShortcutsDialogContent(props: {
     };
   }, []);
 
-  // The canvas's own keys are listed only where this host serves the canvas (Synara Pro).
-  const canvas = useDesignCanvasAccess() === "granted";
   const sections = buildShortcutSheetSections({
     keybindings: props.keybindings,
     projectScripts: props.projectScripts,
     platform: props.platform,
     context: props.context,
-    canvas,
+    canvas: true,
   });
   const filteredSections = filterShortcutSheetSections(sections, query);
   const hasResults = filteredSections.some((section) => section.entries.length > 0);

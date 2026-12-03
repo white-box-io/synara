@@ -6,7 +6,6 @@ import {
 } from "./agentGateway/toolFallback";
 import { canvasSelectedItems, readCanvasChatSelection } from "./canvasChatSelection";
 import { makeCanvasLibraryStore } from "./canvasLibraryStore";
-import { isDesignCanvasEnabled } from "./designCanvasAccess";
 
 /**
  * The load-first rule for every canvas-linked turn (the canvas tools' descriptions carry it for
@@ -32,8 +31,6 @@ export async function canvasTurnContext(
   threadId: ThreadId,
   provider?: ProviderKind,
 ): Promise<string> {
-  // Without Synara Pro a linked chat gets no canvas context: its tools are not offered either.
-  if (!isDesignCanvasEnabled()) return "";
   const store = makeCanvasLibraryStore(stateDir);
   const binding = await store.resolveChat(threadId);
   const selection = readCanvasChatSelection(threadId);

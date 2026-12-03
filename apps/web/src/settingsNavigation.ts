@@ -6,7 +6,6 @@
 import { MCP_CONNECTORS_BETA_FEATURE } from "@synara/shared/betaFeatures";
 
 import { isBetaFeatureOn } from "~/betaFeatures";
-import { ACCOUNT_BILLING_ENABLED } from "~/lib/accountBillingFlag";
 import { KEYBINDINGS_ICON_NAME } from "~/lib/icons";
 
 export const SETTINGS_SECTION_IDS = [
@@ -182,8 +181,7 @@ const ALL_SETTINGS_NAV_ITEMS: readonly SettingsNavItem[] = [
   {
     id: "usage",
     group: "agents",
-    // The Synara plan is the Billing tab here, so builds that ship it say so.
-    label: ACCOUNT_BILLING_ENABLED ? "settings:usageAndBilling" : "settings:nav_usage",
+    label: "settings:nav_usage",
     description: "settings:seeRemainingQuotaAndCreditsForEverySignedIn",
     icon: "gauge",
     eyebrow: "Provider limits",

@@ -53,11 +53,6 @@ import type {
 } from "./projectImport";
 
 import type {
-  AccountBillingCheckoutRequest,
-  AccountBillingRedirect,
-  AccountBillingStatus,
-} from "./accountBilling";
-import type {
   AuthBearerBootstrapResult,
   AuthBootstrapInput,
   AuthBootstrapResult,
@@ -1565,11 +1560,6 @@ export interface NativeApi {
     onDomainEvent: (callback: (event: OrchestrationEvent) => void) => () => void;
     onShellEvent: (callback: (event: OrchestrationShellStreamItem) => void) => () => void;
     onThreadEvent: (callback: (event: OrchestrationThreadStreamItem) => void) => () => void;
-  };
-  account: {
-    billingStatus: () => Promise<AccountBillingStatus>;
-    billingCheckout: (input: AccountBillingCheckoutRequest) => Promise<AccountBillingRedirect>;
-    billingPortal: () => Promise<AccountBillingRedirect>;
   };
   projectAgent: {
     getOverview: (input: ProjectAgentGetOverviewInput) => Promise<ProjectAgentOverview>;

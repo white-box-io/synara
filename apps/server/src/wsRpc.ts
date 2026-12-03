@@ -1,6 +1,4 @@
-import { designCanvasAccess, onDesignCanvasAccessChange } from "./designCanvasAccess";
 import { makeCanvasRpcHandlers, projectExistsFrom } from "./wsCanvasRpc";
-import { makeBillingRpcHandlers } from "./wsBillingRpc";
 import { AgentGateway } from "./agentGateway/Services/AgentGateway";
 import {
   desktopUpdateAuthorityForSession,
@@ -1042,7 +1040,6 @@ const makeWsRpcHandlersLayer = () =>
               Effect.logWarning("editor discovery failed", { cause }).pipe(Effect.as([])),
             ),
           ),
-          designCanvas: designCanvasAccess(),
         };
       });
 
@@ -2846,31 +2843,14 @@ const makeWsRpcHandlersLayer = () =>
                       payload: { providers },
                     })),
                   ),
-                  Stream.merge(
-                    bufferLiveUiStream(serverSettings.streamViews, {
-                      label: "server.settings",
-                      onDroppedEvents: failLiveUiStreamForSnapshotResync,
-                    }).pipe(
-                      Stream.map((settings) => ({
-                        type: "settingsUpdated" as const,
-                        payload: { settings },
-                      })),
-                    ),
-                    // Synara Pro confirmed or lost: clients refetch the config and show or lock
-                    // the canvas. Only the access change rides along, not keybinding issues.
-                    Stream.callback<ServerConfigStreamEvent>((queue) =>
-                      Effect.gen(function* () {
-                        const unwatch = onDesignCanvasAccessChange((designCanvas) => {
-                          Effect.runFork(
-                            Queue.offer(queue, {
-                              type: "configUpdated",
-                              payload: { issues: [], providers: [], designCanvas },
-                            }).pipe(Effect.asVoid),
-                          );
-                        });
-                        yield* Effect.addFinalizer(() => Effect.sync(unwatch));
-                      }),
-                    ),
+                  bufferLiveUiStream(serverSettings.streamViews, {
+                    label: "server.settings",
+                    onDroppedEvents: failLiveUiStreamForSnapshotResync,
+                  }).pipe(
+                    Stream.map((settings) => ({
+                      type: "settingsUpdated" as const,
+                      payload: { settings },
+                    })),
                   ),
                 ),
               ),
@@ -3395,7 +3375,6 @@ const makeWsRpcHandlersLayer = () =>
             ),
           ),
         ...canvasRpcHandlers,
-        ...makeBillingRpcHandlers(),
         // Keep refusal handling for hosts that do not offer Tasks.
         [WS_METHODS.todoList]: () =>
           whenTasksEnabled(rpcEffect(todoService.list(), "Failed to list tasks")),

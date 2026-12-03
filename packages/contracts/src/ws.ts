@@ -39,7 +39,6 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas";
 
-import { AccountBillingCheckoutRequest } from "./accountBilling";
 import {
   AutomationCancelRunInput,
   AutomationArchiveRunInput,
@@ -414,10 +413,6 @@ export const WS_METHODS = {
   providerListModels: "provider.listModels",
   providerListAgents: "provider.listAgents",
 
-  accountBillingStatus: "account.billingStatus",
-  accountBillingCheckout: "account.billingCheckout",
-  accountBillingPortal: "account.billingPortal",
-
   // Automation methods
   automationList: "automation.list",
   automationGetMemory: "automation.getMemory",
@@ -747,11 +742,6 @@ const WebSocketRequestBody = Schema.Union([
   tagRequestBody(WS_METHODS.providerReadPlugin, ProviderReadPluginInput),
   tagRequestBody(WS_METHODS.providerListModels, ProviderListModelsInput),
   tagRequestBody(WS_METHODS.providerListAgents, ProviderListAgentsInput),
-
-  // Account
-  tagRequestBody(WS_METHODS.accountBillingStatus, Schema.Struct({})),
-  tagRequestBody(WS_METHODS.accountBillingCheckout, AccountBillingCheckoutRequest),
-  tagRequestBody(WS_METHODS.accountBillingPortal, Schema.Struct({})),
 
   // Automation methods
   tagRequestBody(WS_METHODS.automationList, AutomationListInput),

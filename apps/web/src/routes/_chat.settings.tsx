@@ -57,7 +57,6 @@ import { Button } from "../components/ui/button";
 import { useDesktopTopBarTrafficLightGutterClassName } from "../hooks/useDesktopTopBarGutter";
 import { useSettingsRestoreDefaults } from "../hooks/useSettingsRestoreDefaults";
 import { useTranslation } from "../i18n";
-import { ACCOUNT_BILLING_ENABLED } from "../lib/accountBillingFlag";
 import { readWorkspaceFrame } from "../lib/hosts/workspaceFrame";
 import { ResetIcon } from "../lib/icons";
 import { cn } from "../lib/utils";
@@ -148,8 +147,6 @@ function SettingsRouteView() {
     return () => window.cancelAnimationFrame(frame);
   }, [activeSection, settingsTarget]);
 
-  const billingEnabled = ACCOUNT_BILLING_ENABLED;
-
   const renderRouteOwnedPanel = () => {
     switch (activeSection) {
       case "general":
@@ -180,16 +177,7 @@ function SettingsRouteView() {
       case "skills":
         return <SkillsSettingsPanel />;
       case "usage":
-        // The plan lives with usage ("Usage and billing"), never above the profile.
-        // Keyed by target so a plan deep link reopens the Billing tab.
-        return (
-          <UsageSettingsPanel
-            key={settingsTarget ?? ""}
-            billingEnabled={billingEnabled && isController}
-            target={settingsTarget}
-            overviewExtra={<UsageLimitSettingsSection {...binding} />}
-          />
-        );
+        return <UsageSettingsPanel overviewExtra={<UsageLimitSettingsSection {...binding} />} />;
       default:
         return null;
     }

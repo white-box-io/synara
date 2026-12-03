@@ -33,12 +33,6 @@ vi.mock("./threadRetention", async () => {
   };
 });
 
-// CLI fixtures never contact a deployment; policy has separate real HTTP integration tests.
-vi.mock("./remoteBillingPolicy", () => ({
-  startRemoteBillingPolicy: vi.fn(async () => ({ stop: async () => {}, refresh: async () => {} })),
-  recordRemoteBillingPolicyHint: vi.fn(async () => {}),
-}));
-
 import { CliConfig, makeServerStartupLogData, synaraCli, type CliConfigShape } from "./main";
 
 const start = vi.fn(() => undefined);

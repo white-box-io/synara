@@ -110,8 +110,6 @@ import {
   openCanvasPaneForAgent,
   useCanvasPaneOpenRequests,
 } from "../canvas/canvasPane";
-import { CanvasDockPaneLocked } from "../canvas/CanvasProLocked";
-import { useDesignCanvasAccess } from "../canvas/designCanvasAccess";
 import {
   selectFloatingBrowserRequested,
   useFloatingBrowserRequestStore,
@@ -763,19 +761,14 @@ export function SingleChatSurface(props: {
           }
         : null,
   });
-  // An agent's canvas work opens the canvas beside its chat, like its browser and device work;
-  // never without Synara Pro (the host sends no canvas activity then either).
-  const canvasAccess = useDesignCanvasAccess();
+  // An agent's canvas work opens the canvas beside its chat, like its browser and device work.
   useCanvasPaneOpenRequests({
-    onOpenPaneRequested:
-      canvasAccess === "granted"
-        ? (request) =>
-            openCanvasPaneForAgent({
-              currentThreadId: props.threadId,
-              request,
-              requestImmediateHydration: () => requestImmediateDockHydration("canvas"),
-            })
-        : null,
+    onOpenPaneRequested: (request) =>
+      openCanvasPaneForAgent({
+        currentThreadId: props.threadId,
+        request,
+        requestImmediateHydration: () => requestImmediateDockHydration("canvas"),
+      }),
   });
   const excludedThreadIds = new Set<ThreadId>([props.threadId]);
 
@@ -846,10 +839,7 @@ export function SingleChatSurface(props: {
     pullRequestPane ? pullRequestDetailInputFromPane(pullRequestPane) : null,
   );
   // The canvas tab shows when an agent is working on its work, even from behind another tab.
-  const canvasPaneIcons = useMemo(
-    () => (canvasAccess === "granted" ? canvasDockPaneIcons(dockState.panes) : undefined),
-    [canvasAccess, dockState.panes],
-  );
+  const canvasPaneIcons = useMemo(() => canvasDockPaneIcons(dockState.panes), [dockState.panes]);
   const paneIconOverrides =
     pullRequestPane && pullRequestPaneStateIcon
       ? { ...canvasPaneIcons, [pullRequestPane.id]: pullRequestPaneStateIcon }
@@ -1038,15 +1028,6 @@ export function SingleChatSurface(props: {
       case "subagents":
         return <SubagentsDockPane hostThreadId={props.threadId} />;
       case "canvas":
-        // Without Synara Pro the pane shows the locked view; the canvas itself never mounts.
-        if (canvasAccess !== "granted")
-          return (
-            <CanvasDockPaneLocked
-              hostThreadId={props.threadId}
-              paneId={pane.id}
-              pending={canvasAccess === "pending"}
-            />
-          );
         return pane.canvasWorkId ? (
           <Suspense
             fallback={<PanelStateMessage>{t("workspace:designLoading")}</PanelStateMessage>}

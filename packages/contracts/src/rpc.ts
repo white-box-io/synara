@@ -49,11 +49,6 @@ import * as Rpc from "effect/unstable/rpc/Rpc";
 import * as RpcGroup from "effect/unstable/rpc/RpcGroup";
 
 import {
-  AccountBillingCheckoutRequest,
-  AccountBillingRedirect,
-  AccountBillingStatus,
-} from "./accountBilling";
-import {
   AutomationCancelRunInput,
   AutomationCancelRunResult,
   AutomationArchiveRunInput,
@@ -1827,22 +1822,6 @@ export const WsProviderListAgentsRpc = Rpc.make(WS_METHODS.providerListAgents, {
   error: WsRpcError,
 });
 
-export const WsAccountBillingStatusRpc = Rpc.make(WS_METHODS.accountBillingStatus, {
-  payload: Schema.Struct({}),
-  success: AccountBillingStatus,
-  error: WsRpcError,
-});
-export const WsAccountBillingCheckoutRpc = Rpc.make(WS_METHODS.accountBillingCheckout, {
-  payload: AccountBillingCheckoutRequest,
-  success: AccountBillingRedirect,
-  error: WsRpcError,
-});
-export const WsAccountBillingPortalRpc = Rpc.make(WS_METHODS.accountBillingPortal, {
-  payload: Schema.Struct({}),
-  success: AccountBillingRedirect,
-  error: WsRpcError,
-});
-
 export const WsAutomationListRpc = Rpc.make(WS_METHODS.automationList, {
   payload: AutomationListInput,
   success: AutomationListResult,
@@ -2408,9 +2387,6 @@ export type WsFeatureRpc =
   | typeof WsProviderReadPluginRpc
   | typeof WsProviderListModelsRpc
   | typeof WsProviderListAgentsRpc
-  | typeof WsAccountBillingStatusRpc
-  | typeof WsAccountBillingCheckoutRpc
-  | typeof WsAccountBillingPortalRpc
   | typeof WsAutomationListRpc
   | typeof WsAutomationGetMemoryRpc
   | typeof WsAutomationCreateRpc
@@ -2606,9 +2582,6 @@ const wsApplicationRpcGroup = RpcGroup.make(
   WsProviderReadPluginRpc,
   WsProviderListModelsRpc,
   WsProviderListAgentsRpc,
-  WsAccountBillingStatusRpc,
-  WsAccountBillingCheckoutRpc,
-  WsAccountBillingPortalRpc,
   WsAutomationListRpc,
   WsAutomationGetMemoryRpc,
   WsAutomationCreateRpc,

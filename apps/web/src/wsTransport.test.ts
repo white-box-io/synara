@@ -3878,7 +3878,7 @@ it.each(["accepted", "rejected", "typed-error"] as const)(
           }
           return;
         }
-        if (frame.tag === WS_METHODS.accountBillingStatus) {
+        if (frame.tag === WS_METHODS.serverGetConfig) {
           const defect = Schema.encodeSync(Schema.toCodecJson(Schema.Defect))(
             new Error("Account status failed"),
           );
@@ -3914,9 +3914,7 @@ it.each(["accepted", "rejected", "typed-error"] as const)(
       );
       await waitUntil(() => expect(operations).toContain(ORCHESTRATION_WS_METHODS.dispatchCommand));
       if (outcome !== "typed-error")
-        await settleWithClock(
-          transport.request(WS_METHODS.accountBillingStatus).catch(() => undefined),
-        );
+        await settleWithClock(transport.request(WS_METHODS.serverGetConfig).catch(() => undefined));
 
       if (outcome === "accepted") {
         expect(await settleWithClock(send)).toEqual({ value: { sequence: 17 } });
