@@ -1864,63 +1864,6 @@ function resolveAutoUpdateDisabledReason(): string | null {
   });
 }
 
-function handleCheckForUpdatesMenuClick(): void {
-  const disabledReason = resolveAutoUpdateDisabledReason();
-  if (disabledReason) {
-    console.info("[desktop-updater] Manual update check requested, but updates are disabled.");
-    void dialog.showMessageBox({
-      type: "info",
-      title: t("desktop:updatesUnavailable"),
-      message: t("desktop:automaticUpdatesAreNotAvailableRightNow"),
-      detail: translateAutoUpdateDisabledReason(disabledReason),
-      buttons: [t("desktop:common_ok")],
-    });
-    return;
-  }
-
-  if (!BrowserWindow.getAllWindows().length) {
-    mainWindow = createWindow();
-  }
-  void checkForUpdatesFromMenu();
-}
-
-async function checkForUpdatesFromMenu(): Promise<void> {
-  await checkForUpdates("menu");
-
-  if (updateState.status === "up-to-date") {
-    void dialog.showMessageBox({
-      type: "info",
-      title: t("desktop:youReUpToDate"),
-      message: t("desktop:synaraIsCurrentlyTheNewestVersionAvailable", {
-        value0: updateState.currentVersion,
-      }),
-      buttons: [t("desktop:common_ok")],
-    });
-  } else if (updateState.status === "downloading" || updateState.status === "available") {
-    void dialog.showMessageBox({
-      type: "info",
-      title: t("desktop:updateFound"),
-      message: t("desktop:synaraIsPreparingTheUpdateInTheBackground"),
-      buttons: [t("desktop:common_ok")],
-    });
-  } else if (updateState.status === "downloaded") {
-    void dialog.showMessageBox({
-      type: "info",
-      title: t("desktop:desktopUpdate_updateReady"),
-      message: t("desktop:clickUpdateInTheSidebarWhenYouReReady"),
-      buttons: [t("desktop:common_ok")],
-    });
-  } else if (updateState.status === "error") {
-    void dialog.showMessageBox({
-      type: "warning",
-      title: t("desktop:updateCheckFailed"),
-      message: t("desktop:couldNotCheckForUpdates"),
-      detail: updateState.message ?? t("desktop:anUnknownErrorOccurredPleaseTryAgainLater"),
-      buttons: [t("desktop:common_ok")],
-    });
-  }
-}
-
 function configureApplicationMenu(): void {
   const template: MenuItemConstructorOptions[] = [];
   const keyboardShortcutsAccelerator = resolveKeyboardShortcutsMenuAccelerator(process.platform);
@@ -1955,10 +1898,6 @@ function configureApplicationMenu(): void {
       label: app.name,
       submenu: [
         { role: "about" },
-        {
-          label: t("desktop:checkForUpdates"),
-          click: () => handleCheckForUpdatesMenuClick(),
-        },
         { type: "separator" },
         {
           label: t("desktop:settings"),
@@ -2032,11 +1971,6 @@ function configureApplicationMenu(): void {
           label: t("desktop:nav_shortcuts"),
           ...(keyboardShortcutsAccelerator ? { accelerator: keyboardShortcutsAccelerator } : {}),
           click: () => dispatchMenuAction("show-shortcuts"),
-        },
-        { type: "separator" },
-        {
-          label: t("desktop:checkForUpdates"),
-          click: () => handleCheckForUpdatesMenuClick(),
         },
       ],
     },
@@ -3060,8 +2994,11 @@ function setUpdateState(patch: Partial<DesktopUpdateState>): void {
   emitUpdateState();
 }
 
+// Master switch: auto-update is permanently off. The updater modules stay for later removal.
+const AUTO_UPDATES_ENABLED = false;
+
 function shouldEnableAutoUpdates(): boolean {
-  return resolveAutoUpdateDisabledReason() === null;
+  return AUTO_UPDATES_ENABLED && resolveAutoUpdateDisabledReason() === null;
 }
 
 function isAcceptableUpdateVersion(version: string | null | undefined): boolean {
@@ -3893,7 +3830,7 @@ function configureAutoUpdater(): void {
     ),
     enabled,
     status: enabled ? "idle" : "disabled",
-    releaseUrl,
+    releaseUrl: enabled ? releaseUrl : null,
   });
   processInstallMarkerOnStartup();
   if (!enabled) {
