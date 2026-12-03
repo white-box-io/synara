@@ -9,3 +9,5 @@ This file stays for Claude Code versions older than v2.1.277, which do not read 
 Two rules from that policy are broken often enough to repeat here: reuse the components, hooks, and functions that already exist instead of writing new ones from scratch, and size UI text with the font size chosen in Settings (`--app-font-size-ui*`), with titles as the only exception.
 
 Keep replies TL;DR: result first, few words, more information. Use tables for numbers and comparisons; do not drop them to save space.
+
+Memory: read `_Memory/handoff.md` first, then the newest file in `_Memory/session/`. Grow that session file as work finishes; rewrite the handoff before the session ends.

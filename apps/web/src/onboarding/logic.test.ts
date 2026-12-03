@@ -45,7 +45,7 @@ describe("onboarding steps", () => {
     offerImport: false,
   });
 
-  it("shows only the local steps when this build cannot pair a phone", () => {
+  it("shows only the local steps, with the hello step before ready", () => {
     expect(
       resolveOnboardingSteps({
         remoteAvailable: false,
@@ -53,10 +53,10 @@ describe("onboarding steps", () => {
         signedIn: true,
         offerImport: false,
       }),
-    ).toEqual(["welcome", "agents", "tasks", "ready"]);
+    ).toEqual(["welcome", "agents", "tasks", "hello", "ready"]);
   });
 
-  it("offers the account step only to a signed-out user and pairing only once signed in", () => {
+  it("never shows the cloud steps (pocket, account, pair), even when remote is available", () => {
     expect(
       resolveOnboardingSteps({
         remoteAvailable: true,
@@ -64,16 +64,8 @@ describe("onboarding steps", () => {
         signedIn: false,
         offerImport: false,
       }),
-    ).toEqual(["welcome", "agents", "tasks", "pocket", "account", "ready"]);
-    expect(
-      resolveOnboardingSteps({
-        remoteAvailable: true,
-        offerAccount: false,
-        signedIn: true,
-        offerImport: false,
-      }),
-    ).toEqual(["welcome", "agents", "tasks", "pocket", "pair", "ready"]);
-    expect(FULL).toEqual(["welcome", "agents", "tasks", "pocket", "account", "pair", "ready"]);
+    ).toEqual(["welcome", "agents", "tasks", "hello", "ready"]);
+    expect(FULL).toEqual(["welcome", "agents", "tasks", "hello", "ready"]);
   });
 
   it("clamps navigation at both ends", () => {
@@ -91,10 +83,9 @@ describe("onboarding steps", () => {
       offerImport: false,
     });
     expect(nextOnboardingStep(signedOut, "account")).toBe("ready");
-    expect(previousOnboardingStep(signedOut, "ready")).toBe("account");
-    // Signing out on the pairing step drops it from the list; navigation still resolves.
+    expect(previousOnboardingStep(signedOut, "ready")).toBe("hello");
     expect(nextOnboardingStep(signedOut, "pair")).toBe("ready");
-    expect(previousOnboardingStep(signedOut, "pair")).toBe("account");
+    expect(previousOnboardingStep(signedOut, "pair")).toBe("hello");
   });
 
   it("places the import step after the agents while a Codex or Claude Code scan can still find work", () => {
@@ -113,7 +104,7 @@ describe("onboarding steps", () => {
       signedIn: true,
       offerImport: true,
     });
-    expect(withImport).toEqual(["welcome", "agents", "import", "tasks", "ready"]);
+    expect(withImport).toEqual(["welcome", "agents", "import", "tasks", "hello", "ready"]);
     // A scan that ends empty while the step is open moves on to the next step.
     expect(
       nextOnboardingStep(

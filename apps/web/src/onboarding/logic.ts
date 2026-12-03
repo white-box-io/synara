@@ -16,6 +16,7 @@ export const ONBOARDING_STEPS = [
   "import",
   "tasks",
   "pocket",
+  "hello",
   "account",
   "pair",
   "ready",
@@ -42,11 +43,9 @@ export function resolveOnboardingSteps(input: OnboardingStepInputs): readonly On
   return ONBOARDING_STEPS.filter((step) => {
     switch (step) {
       case "pocket":
-        return input.remoteAvailable;
       case "account":
-        return input.remoteAvailable && input.offerAccount;
       case "pair":
-        return input.remoteAvailable && input.signedIn;
+        return false;
       case "import":
         return input.offerImport;
       default:

@@ -311,6 +311,17 @@ function OnboardingFlow(props: {
             </div>
           </OnboardingScreen>
         );
+      case "hello":
+        return (
+          <OnboardingScreen
+            number={stepNumber}
+            lead={t("onboarding:helloLead")}
+            statement={t("onboarding:helloStatement")}
+            description={t("onboarding:helloDescription", { app: APP_BASE_NAME })}
+            secondary={{ label: t("common:app_back"), onClick: goBack }}
+            primary={{ label: t("git:continue"), onClick: goNext }}
+          />
+        );
       case "account":
         if (signedIn && needsProfile && account.me) {
           return (
