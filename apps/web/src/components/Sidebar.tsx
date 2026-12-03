@@ -48,7 +48,6 @@ import {
   CodeReviewIcon,
   CopyIcon,
   CustomizeIcon,
-  FeedbackIcon,
   GitBranchIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
@@ -367,7 +366,6 @@ import { useProviderStatusesForLocalConfig } from "../hooks/useProviderStatusesF
 import { summarizeProviderAccounts } from "../lib/providerAccountSummary";
 import { useThreadHandoff } from "../hooks/useThreadHandoff";
 import { useCreateProjectDialogStore } from "../createProjectDialogStore";
-import { useFeedbackDialogStore } from "../feedbackDialogStore";
 import { openExternalLink } from "~/lib/linkChips";
 import { selectThreadTerminalState, useTerminalStateStore } from "../terminalStateStore";
 import { toastManager } from "./ui/toast";
@@ -1002,12 +1000,10 @@ function loadHelpMenuReleaseEntries(): Promise<readonly WhatsNewEntry[]> {
 // available (see SidebarFooter).
 function SidebarHelpMenu({
   onOpenShortcuts,
-  onOpenFeedback,
   onCustomizeSidebar,
   inRail: inRailProp,
 }: {
   onOpenShortcuts: () => void;
-  onOpenFeedback: () => void;
   /** Null hides the entry (e.g. on surfaces without the primary nav block). */
   onCustomizeSidebar: (() => void) | null;
   /** Rail layout: the trigger takes the rail button look and the menu opens to the side. */
@@ -1099,10 +1095,6 @@ function SidebarHelpMenu({
             <MenuItem className={SIDEBAR_CONTEXT_MENU_ITEM_CLASS_NAME} onClick={onOpenShortcuts}>
               <SidebarContextMenuIcon icon={KeyboardIcon} />
               <span>{t("common:advanced_keybindings")}</span>
-            </MenuItem>
-            <MenuItem className={SIDEBAR_CONTEXT_MENU_ITEM_CLASS_NAME} onClick={onOpenFeedback}>
-              <SidebarContextMenuIcon icon={FeedbackIcon} />
-              <span>{t("workspace:sendFeedback")}</span>
             </MenuItem>
             <MenuItem
               className={SIDEBAR_CONTEXT_MENU_ITEM_CLASS_NAME}
@@ -1798,7 +1790,6 @@ export default function Sidebar() {
   const [automationCreateOpen, setAutomationCreateOpen] = useState(false);
   // Match the dialog's previous panel-local lifetime when leaving Automations.
   if (!isOnAutomations && automationCreateOpen) setAutomationCreateOpen(false);
-  const openFeedbackDialog = useFeedbackDialogStore((state) => state.openDialog);
   const [searchPaletteMode, setSearchPaletteMode] = useState<SidebarSearchPaletteMode>("search");
   const projectAdditionLockRef = useRef(false);
   const [renameDialogThreadId, setRenameDialogThreadId] = useState<ThreadId | null>(null);
@@ -7641,12 +7632,6 @@ export default function Sidebar() {
         shortcutLabel: importThreadShortcutLabel,
       },
       {
-        id: "feedback",
-        label: t("workspace:feedbackSynara"),
-        description: t("workspace:sendFeedbackOrReportAnIssueToTheSynara"),
-        keywords: ["feedback", "bug", "issue", "problem", "report", "support", "synara"],
-      },
-      {
         id: "settings",
         label: t("workspace:toast_settings"),
         description: t("workspace:searchPalette_settingsDescription"),
@@ -7959,7 +7944,6 @@ export default function Sidebar() {
     !isOnCanvas;
   const sidebarHelpMenuProps = {
     onOpenShortcuts: () => void navigate({ to: "/settings", search: { section: "shortcuts" } }),
-    onOpenFeedback: () => openFeedbackDialog(),
     // The rail customizes from its "…" menu.
     onCustomizeSidebar: null,
   };
@@ -9316,7 +9300,6 @@ export default function Sidebar() {
               }),
             });
           }}
-          onOpenFeedback={() => openFeedbackDialog()}
           onOpenUsageSettings={() => {
             void navigate({
               to: "/settings",
@@ -9400,7 +9383,6 @@ function SidebarSearchPaletteController(props: {
   onAddProjectPath: (path: string, options?: { createIfMissing?: boolean }) => Promise<void>;
   homeDir: string | null;
   onOpenSettings: (section?: SettingsSectionId, options?: { target?: string }) => void;
-  onOpenFeedback: () => void;
   onOpenUsageSettings: () => void;
   onOpenProject: (projectId: string, host?: SidebarSearchHost, session?: WorkspaceSession) => void;
   providerInstances: readonly ProviderInstanceOption[];
@@ -9519,7 +9501,6 @@ function SidebarSearchPaletteController(props: {
       onAddProjectPath={props.onAddProjectPath}
       homeDir={props.homeDir}
       onOpenSettings={props.onOpenSettings}
-      onOpenFeedback={props.onOpenFeedback}
       onOpenUsageSettings={props.onOpenUsageSettings}
       onOpenProject={(id, host) => {
         if (!host) {

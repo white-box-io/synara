@@ -1,9 +1,4 @@
 export * from "./canvasLibrary";
-export * from "./account";
-export * from "./hostAuth";
-export * from "./hostSecrets";
-export * from "./remotePairing";
-export * from "./accountUsage";
 export * from "./editorDebug";
 export * from "./auth";
 export * from "./automation";
@@ -67,10 +62,6 @@ export * from "./claudeCache";
 export * from "./todo";
 export * from "./inboxRecaps";
 export * from "./reliability";
-
-export * from "./liveActivities";
-
-export * from "./accountBilling";
 
 export * from "./uiLocale";
 
