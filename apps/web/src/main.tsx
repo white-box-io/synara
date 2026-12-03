@@ -13,9 +13,6 @@ import { isDesktopPresentation } from "~/lib/hosts/workspacePresentation";
 import { readWorkspaceFrame } from "./lib/hosts/workspaceFrame";
 import { readDesktopWindowTranslucency } from "./lib/desktopWindowTranslucency";
 import { installGlassOverlayCutout } from "./lib/glassOverlayCutout";
-import { installRendererErrorDiagnostics } from "./lib/rendererErrorDiagnostics";
-const disposeRendererDiagnostics = installRendererErrorDiagnostics();
-if (import.meta.hot) import.meta.hot.dispose(() => disposeRendererDiagnostics?.());
 
 // Before the first render: settings hooks read the stored rail on mount.
 revealHubsRailItemOnce();

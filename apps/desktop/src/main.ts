@@ -5,9 +5,7 @@ import {
   supportsDesktopUpdateControl,
 } from "./desktopUpdateControl";
 import { registerRemoteResourceBroker, REMOTE_RESOURCE_SCHEME } from "./remoteResourceBroker";
-import { showDiagnosticStartupDialog } from "./startupDiagnosticDialog";
 import { t } from "./i18n";
-import { BackendIssueDetector } from "./backendIssueDetector";
 import { attachAppSubframeNavigationGuard } from "./subframeNavigationGuard";
 import { CuaDriverHost, sweepOrphanedCuaDriversInBackground } from "./cuaDriverHost";
 import {
@@ -131,10 +129,8 @@ import {
   monitorBackendStartupHealth,
   waitForBackendStartupReady,
 } from "./backendStartupReadiness";
-import { DesktopBetaChannel, readBetaImportResult, resolveBetaHomeDir } from "./betaChannel";
+import { DesktopBetaChannel, resolveBetaHomeDir } from "./betaChannel";
 import type { ExpectedTeamId } from "./betaInstaller";
-import { BetaDiagnostics, type BetaDiagnosticsEventName } from "./betaDiagnostics";
-import { attachBetaRendererDiagnostics } from "./betaRendererDiagnostics";
 import { guardDesktopWindowClose, showDesktopConfirmDialog } from "./confirmDialog";
 import {
   desktopAppIconResourceName,
@@ -485,61 +481,10 @@ const userDataPath = resolveUserDataPath();
 app.setPath("userData", userDataPath);
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
-// Diagnostics are constructed only for the Beta and Remote build flavors, so
-// production binaries never run a collection path. The payload schema is an
-// allowlist; error text may still contain fragments of user data. Remote follows
-// the sharing switch and never uploads raw crash dumps (process memory).
-const betaDiagnostics =
-  desktopFlavor === "beta" || desktopFlavor === "remote"
-    ? new BetaDiagnostics({
-        homeDir: BASE_DIR,
-        flavor: desktopFlavor,
-        appVersion: app.getVersion(),
-        platform: process.platform,
-        arch: process.arch,
-        sampleMemory: () => {
-          const counters = { mainRssMb: 0, rendererRssMb: 0, gpuRssMb: 0, utilityRssMb: 0 };
-          for (const metric of app.getAppMetrics()) {
-            const mib = metric.memory.workingSetSize / 1024;
-            switch (metric.type) {
-              case "Browser":
-                counters.mainRssMb += mib;
-                break;
-              case "Tab":
-                counters.rendererRssMb += mib;
-                break;
-              case "GPU":
-                counters.gpuRssMb += mib;
-                break;
-              case "Utility":
-                counters.utilityRssMb += mib;
-                break;
-            }
-          }
-          return counters;
-        },
-      })
-    : null;
-// Raw process dumps can contain work content; no flavor starts an upload-capable reporter.
-
-const trackBetaDiagnostics = (
-  event: BetaDiagnosticsEventName,
-  payload: Parameters<BetaDiagnostics["track"]>[1],
-): void => {
-  betaDiagnostics?.track(event, payload);
-};
-
 // Handle launcher pipe failures at their source. The file log remains available
 // after stdout/stderr closes; unrelated stream/process errors still propagate.
 process.stdout.on("error", handleDesktopStdioError);
 process.stderr.on("error", handleDesktopStdioError);
-
-// Monitor-only: observes uncaught exceptions for diagnostics without changing
-// Node's exit behavior — the POSIX EPIPE filter and the default crash path
-// stay exactly as before.
-process.on("uncaughtExceptionMonitor", (error: unknown) => {
-  betaDiagnostics?.trackError("main", error);
-});
 
 const AUTO_UPDATE_STARTUP_DELAY_MS = 15_000;
 const AUTO_UPDATE_POLL_INTERVAL_MS = 4 * 60 * 60 * 1000;
@@ -3124,7 +3069,6 @@ function setUpdateState(patch: Partial<DesktopUpdateState>): void {
     };
   }
   emitUpdateState();
-  betaDiagnostics?.trackUpdateStateChange(previous, updateState);
 }
 
 function shouldEnableAutoUpdates(): boolean {
@@ -4581,7 +4525,6 @@ function schemaTooNewRestoreDetail(
 
 async function handleDesktopSchemaTooNewRecovery(
   block: MigrationSchemaTooNewStartupBlock,
-  diagnosticId: string | null = null,
 ): Promise<void> {
   const paths = desktopMigrationRecoveryPaths();
   const restoreCandidate = resolveDesktopMigrationRestoreCandidate(paths, block);
@@ -4620,36 +4563,32 @@ async function handleDesktopSchemaTooNewRecovery(
         { label: t("desktop:quit3"), decision: "quit" },
       );
 
-      const result = await showDiagnosticStartupDialog(
-        {
-          type: previousFailure === null ? "warning" : "error",
-          title:
-            previousFailure === null
-              ? t("desktop:thisDatabaseIsNewerThanSynara")
-              : restoreFailed
-                ? t("desktop:databaseRestoreFailed")
-                : t("desktop:synaraCouldNotUpdateItself"),
-          message:
-            previousFailure === null
-              ? t("desktop:databaseMigrationIsNewerThanThisBuildSupports", {
-                  value0: block.databaseMigrationId,
-                  value1: block.latestSupportedMigrationId,
-                })
-              : restoreFailed
-                ? t("desktop:theVerifiedDatabaseBackupCouldNotBeRestored")
-                : t("desktop:theNewestSynaraReleaseCouldNotBeInstalled"),
-          detail: t("desktop:theBackendAndProviderProcessesWillRemainStoppedUntil", {
-            value0: previousFailure === null ? "" : `${previousFailure.message}\n\n`,
-            value1: schemaTooNewRestoreDetail(block, restoreCandidate),
-          }),
-          buttons: choices.map((choice) => choice.label),
-          defaultId: 0,
-          cancelId: choices.length - 1,
-          noLink: true,
-        },
-        diagnosticId,
-        betaDiagnostics,
-      );
+      const result = await dialog.showMessageBox({
+        type: previousFailure === null ? "warning" : "error",
+        title:
+          previousFailure === null
+            ? t("desktop:thisDatabaseIsNewerThanSynara")
+            : restoreFailed
+              ? t("desktop:databaseRestoreFailed")
+              : t("desktop:synaraCouldNotUpdateItself"),
+        message:
+          previousFailure === null
+            ? t("desktop:databaseMigrationIsNewerThanThisBuildSupports", {
+                value0: block.databaseMigrationId,
+                value1: block.latestSupportedMigrationId,
+              })
+            : restoreFailed
+              ? t("desktop:theVerifiedDatabaseBackupCouldNotBeRestored")
+              : t("desktop:theNewestSynaraReleaseCouldNotBeInstalled"),
+        detail: t("desktop:theBackendAndProviderProcessesWillRemainStoppedUntil", {
+          value0: previousFailure === null ? "" : `${previousFailure.message}\n\n`,
+          value1: schemaTooNewRestoreDetail(block, restoreCandidate),
+        }),
+        buttons: choices.map((choice) => choice.label),
+        defaultId: 0,
+        cancelId: choices.length - 1,
+        noLink: true,
+      });
       return choices[result.response]?.decision ?? "quit";
     },
     installUpdate: installLatestUpdateForMigrationRecovery,
@@ -4685,18 +4624,10 @@ async function handleDesktopSchemaTooNewRecovery(
 function handleBackendStartupBlock(block: BackendStartupBlock): void {
   if (isQuitting || backendLifecycleDialogInFlight) return;
 
-  const diagnosticId =
-    betaDiagnostics?.trackIssue("main", {
-      code: `startup.${block.kind}`,
-      ...(block.kind === "database-locked"
-        ? { reason: block.ownerPid === null ? "unknown-owner" : "live-owner" }
-        : {}),
-    }) ?? null;
-  const showBlockDialog = (options: MessageBoxOptions) =>
-    showDiagnosticStartupDialog(options, diagnosticId, betaDiagnostics);
+  const showBlockDialog = (options: MessageBoxOptions) => dialog.showMessageBox(options);
   const task = (async () => {
     if (block.kind === "migration-schema-too-new") {
-      await handleDesktopSchemaTooNewRecovery(block.block, diagnosticId);
+      await handleDesktopSchemaTooNewRecovery(block.block);
       return;
     }
 
@@ -4913,27 +4844,6 @@ async function restartBackendAfterCrash(
  */
 type BackendStartTrigger = "lifecycle" | "crash-restart";
 
-/**
- * Emits beta.installed once, on the first backend readiness while the
- * install-pending marker exists. The marker is written when the install id is
- * created, so a first launch whose backend never came up reports on the next
- * launch instead. The server consumes any pending import marker before it
- * listens, so import-result.json is final at this point.
- */
-let betaInstalledEventEmitted = false;
-function maybeTrackBetaInstalled(): void {
-  if (!betaDiagnostics || betaInstalledEventEmitted || !betaDiagnostics.hasInstallPending()) {
-    return;
-  }
-  betaInstalledEventEmitted = true;
-  const result = readBetaImportResult(BASE_DIR);
-  trackBetaDiagnostics("beta.installed", {
-    kind: "beta",
-    outcome: result === null ? "fresh" : result.ok ? "imported" : "import-failed",
-  });
-  betaDiagnostics.clearInstallPending();
-}
-
 function startBackend(trigger: BackendStartTrigger = "lifecycle"): void {
   if (isQuitting || backendProcess) return;
   // Recovery owns the database until it clears the marker. Callers that restart
@@ -5031,18 +4941,7 @@ function startBackend(trigger: BackendStartTrigger = "lifecycle"): void {
     writeStderr: (chunk) => {
       process.stderr.write(chunk);
     },
-    detectors: [
-      listeningDetector,
-      startupBlockDetector,
-      outputTailDetector,
-      ...(betaDiagnostics
-        ? [
-            new BackendIssueDetector((issue) => {
-              betaDiagnostics.trackIssue("main", issue);
-            }),
-          ]
-        : []),
-    ],
+    detectors: [listeningDetector, startupBlockDetector, outputTailDetector],
   });
 
   // Readiness is authoritative even when the optional log marker is delayed or
@@ -5062,7 +4961,6 @@ function startBackend(trigger: BackendStartTrigger = "lifecycle"): void {
       // Startup blocks are classified only before readiness; stop scanning
       // every later output chunk for the rest of this backend's life.
       startupBlockDetector.freeze();
-      maybeTrackBetaInstalled();
     },
   });
 
@@ -5107,13 +5005,6 @@ function startBackend(trigger: BackendStartTrigger = "lifecycle"): void {
       }
       const reason = `code=${code ?? "null"} signal=${signal ?? "null"}`;
       lastBackendFailureDetail = outputTailDetector.read();
-      if (!expectedExit) {
-        trackBetaDiagnostics("app.child-process-crash", {
-          kind: "crash",
-          processType: "backend",
-          reason,
-        });
-      }
       scheduleBackendRestart(reason);
     });
   });
@@ -5252,10 +5143,6 @@ async function shutdownDesktopRuntime(reason: string): Promise<void> {
         );
       }
       restoreStdIoCapture?.();
-      if (betaDiagnostics) {
-        trackBetaDiagnostics("app.exit", { kind: "lifecycle" });
-        await betaDiagnostics.dispose().catch(() => undefined);
-      }
       desktopShutdownComplete = true;
       writeDesktopLogHeader(`${reason} shutdown complete`);
       // Release the persistent log descriptors. close() is idempotent and a
@@ -5396,15 +5283,6 @@ function requestGracefulAppQuit(reason: string): void {
 
 function registerIpcHandlers(): void {
   const storageSnapshotPath = resolveSynaraStorageSnapshotPath(app.getPath("userData"));
-
-  ipcMain.removeAllListeners(IPC.betaDiagnostics.enabled);
-  ipcMain.on(IPC.betaDiagnostics.enabled, (event: IpcMainEvent) => {
-    event.returnValue = Boolean(
-      betaDiagnostics?.isCollecting() &&
-      event.sender === mainWindow?.webContents &&
-      event.senderFrame === event.sender.mainFrame,
-    );
-  });
 
   ipcMain.removeAllListeners(IPC.browser.webMcpCompatibilityPolicy);
   ipcMain.on(IPC.browser.webMcpCompatibilityPolicy, (event: IpcMainEvent) => {
@@ -5892,12 +5770,6 @@ function registerIpcHandlers(): void {
         };
       }
     }
-    trackBetaDiagnostics("beta.left", {
-      kind: "beta",
-      outcome: moveToTrash && isTrashableBetaBundle() ? "trash" : "keep",
-    });
-    // The quit path flushes queued events via dispose() with the bounded
-    // timeout; the event above is already queued by then.
     setImmediate(() => requestGracefulAppQuit("beta-leave"));
     return result;
   });
@@ -6175,9 +6047,6 @@ function createWindow(): BrowserWindow {
   attachDesktopZoomFactorSync(window);
   attachRendererCrashRecovery(window);
   attachDesktopPhysicalZoomShortcuts(window);
-  if (betaDiagnostics) {
-    attachBetaRendererDiagnostics(window.webContents, betaDiagnostics);
-  }
 
   window.webContents.on("will-attach-webview", (event, webPreferences, params) => {
     const partition = params.partition;
@@ -6364,14 +6233,6 @@ function attachRendererCrashRecovery(window: BrowserWindow): void {
     // the pending ask and count it as quitting for the crash policy.
     const quitAskPending = runningChatsQuitGuard.hasPendingAsk();
     runningChatsQuitGuard.allowPending();
-    // A pending quit ask has not started shutdown: an unexpected crash while
-    // that ask is open still belongs in diagnostics, even though recovery quits.
-    if (!isQuitting && details.reason !== "clean-exit")
-      trackBetaDiagnostics("app.renderer-crash", {
-        kind: "crash",
-        processType: "renderer",
-        reason: details.reason,
-      });
 
     const response = rendererCrashPolicy.respondToCrash({
       reason: details.reason,
@@ -6781,23 +6642,6 @@ if (hasSingleInstanceLock) {
       ).initialize();
       // Observed below and in bootstrap; this keeps an early return from leaving it unobserved.
       browserNetworkGuardReady.catch(() => undefined);
-      if (betaDiagnostics) {
-        betaDiagnostics.start();
-        const previousLaunchVersion = parseLastLaunchVersion(readLaunchVersionRecordContents());
-        trackBetaDiagnostics("app.start", {
-          kind: "lifecycle",
-          osVersion: process.getSystemVersion(),
-          locale: app.getLocale(),
-        });
-        if (previousLaunchVersion !== null && previousLaunchVersion !== app.getVersion()) {
-          // A version change across launches means an update install landed.
-          trackBetaDiagnostics("update.installed", {
-            kind: "update",
-            outcome: "ok",
-            targetVersion: app.getVersion(),
-          });
-        }
-      }
       configureAppIdentity();
       if (process.platform === "win32") {
         try {
@@ -6834,18 +6678,6 @@ if (hasSingleInstanceLock) {
       app.on("browser-window-blur", () => {
         markDesktopAppBackgrounded();
       });
-
-      if (betaDiagnostics) {
-        app.on("child-process-gone", (_event, details) => {
-          // GPU/utility process crashes; details.reason is a fixed Electron enum.
-          if (isQuitting || details.reason === "clean-exit") return;
-          trackBetaDiagnostics("app.child-process-crash", {
-            kind: "crash",
-            processType: details.type,
-            reason: details.reason,
-          });
-        });
-      }
 
       app.on("browser-window-focus", () => {
         handleDesktopAppForegrounded();
