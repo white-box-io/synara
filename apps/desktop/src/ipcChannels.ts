@@ -32,7 +32,6 @@ export const DESKTOP_IPC_CHANNELS = {
   keepAwake: {
     getState: "desktop:keep-awake-get-state",
     setEnabled: "desktop:keep-awake-set-enabled",
-    setRemoteAccessAllowed: "desktop:keep-awake-set-remote-access-allowed",
   },
   menuAction: "desktop:menu-action",
   setMenuShortcuts: "desktop:set-menu-shortcuts",
@@ -54,7 +53,6 @@ export const DESKTOP_IPC_CHANNELS = {
   notificationsShow: "desktop:notifications-show",
   zoomFactor: "desktop:zoom-factor",
   zoomFactorChanged: "desktop:zoom-factor-changed",
-  remoteResourceUrl: "desktop:remote-resource-url",
   wsUrl: "desktop:get-ws-url",
   backendReady: "desktop:backend-ready",
   transcribeVoice: "desktop:server-transcribe-voice",

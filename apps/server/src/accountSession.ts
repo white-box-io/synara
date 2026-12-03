@@ -103,7 +103,6 @@ import { nudgeAccountUsageReporter } from "./accountUsageReporterRegistry";
 import { nudgeProEntitlement } from "./proEntitlementRegistry";
 import { isAccountRefusal } from "./accountRefusal";
 import { exponentialBackoffMs, jitterMs } from "./backoff";
-import { noteRemoteAccessGranted, nudgeHostAuthorization } from "./hostConnectivitySignals";
 import { Effect, Path as EffectPath } from "effect";
 import { deriveServerPaths } from "./config";
 import { HostSecretsCoordinator } from "./hostSecrets/coordinator";
@@ -1216,7 +1215,6 @@ export function createAccountSession(
         // Access that was just granted lifts a refusal; an unchanged grant
         // must not reset the backoff on every billing read.
         if (billingAccessGranted !== true) registrationRefusal = undefined;
-        noteRemoteAccessGranted();
       }
       billingAccessGranted = granted;
       return status;
@@ -1273,7 +1271,6 @@ export function createAccountSession(
     async revokeDevice(input) {
       await withSession((token, client) => client.revokeDevice(token, input.deviceId));
       // An idle host would otherwise apply and confirm this on its slow poll.
-      nudgeHostAuthorization();
       await withLockedAccountFile(credentialDir, async () => {
         const stored = await readAccountFile(credentialDir);
         if (!stored || stored.deviceId !== input.deviceId) return;

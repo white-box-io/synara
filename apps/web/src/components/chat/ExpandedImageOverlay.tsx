@@ -34,7 +34,7 @@ function ExpandedImageContent({
     src: imageSrc,
     error: imageError,
     onError: onImageError,
-  } = useExecutionImageSource(source, false);
+  } = useExecutionImageSource(source);
   const [decodeFailed, setDecodeFailed] = useState(false);
   const onDownloadClick = useLocalImageDownloadClick({ downloadUrl: source, downloadName: name });
 

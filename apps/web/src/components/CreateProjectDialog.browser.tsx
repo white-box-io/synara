@@ -41,11 +41,7 @@ vi.mock("../appNavigation", async (importOriginal) => {
 import { appHistory } from "../appNavigation";
 import { CreateProjectDialog } from "./CreateProjectDialog";
 import type { WorkspaceNavigation } from "../lib/hosts/workspaceFrame";
-import {
-  addWorkspaceSession,
-  removeWorkspaceSession,
-  updateWorkspaceSession,
-} from "../lib/hosts/workspaceSessions";
+import { addWorkspaceSession, updateWorkspaceSession } from "../lib/hosts/workspaceSessions";
 
 vi.mock("../lib/hosts/executionContext", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/hosts/executionContext")>()),
@@ -61,7 +57,6 @@ beforeEach(() => {
   nativeApi.browse.mockReset().mockResolvedValue({ parentPath: "/workspace", entries: [] });
 });
 afterEach(() => {
-  removeWorkspaceSession("clone-host");
   sessionStorage.clear();
   appHistory.replace("/");
   vi.restoreAllMocks();

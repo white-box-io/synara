@@ -18,7 +18,6 @@ export const ONBOARDING_STEPS = [
   "pocket",
   "hello",
   "account",
-  "pair",
   "ready",
 ] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
@@ -44,7 +43,6 @@ export function resolveOnboardingSteps(input: OnboardingStepInputs): readonly On
     switch (step) {
       case "pocket":
       case "account":
-      case "pair":
         return false;
       case "import":
         return input.offerImport;

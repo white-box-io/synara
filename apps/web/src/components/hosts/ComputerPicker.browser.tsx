@@ -32,7 +32,6 @@ it("reveals Reconnect on an unavailable computer and redials it without closing 
         value="local"
         purpose="Run on"
         onChange={onChange}
-        onManage={() => {}}
         onReconnect={onReconnect}
       />
     </div>,
@@ -51,9 +50,7 @@ it("reveals Reconnect on an unavailable computer and redials it without closing 
 });
 
 it("keeps an unavailable computer disabled when the surface cannot reconnect it", async () => {
-  await render(
-    <ComputerPicker computers={computers} value="local" onChange={() => {}} onManage={() => {}} />,
-  );
+  await render(<ComputerPicker computers={computers} value="local" onChange={() => {}} />);
   await page.getByRole("button", { name: "Computer: This computer" }).click();
   await expect
     .element(page.getByRole("menuitem", { name: /Macmini-di-Emanuele/ }))

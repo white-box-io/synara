@@ -44,8 +44,3 @@ export function useDesktopKeepAwake(): DesktopKeepAwake {
 
   return { state, setEnabled };
 }
-
-/** Tell the desktop main process whether the owner allows remote connections. */
-export function reportRemoteAccessAllowed(allowed: boolean): void {
-  void window.desktopBridge?.keepAwake?.setRemoteAccessAllowed(allowed).catch(() => {});
-}

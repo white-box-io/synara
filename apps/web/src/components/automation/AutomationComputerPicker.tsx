@@ -73,7 +73,6 @@ export function AutomationComputerPicker({
       disabled={disabled}
       purpose="Run on"
       onChange={select}
-      onManage={() => navigate("/settings?section=connections")}
     />
   );
 }

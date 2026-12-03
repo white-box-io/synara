@@ -4,8 +4,21 @@ import {
   WsBootstrapNegotiateResult,
   WS_NEGOTIATE_QUERY,
   WS_COMPATIBILITY_QUERY,
+  WS_PROTOCOL_EPOCH,
+  WS_PROTOCOL_MIN_REVISION,
+  WS_PROTOCOL_MAX_REVISION,
+  WS_CLIENT_REQUIRED_CAPABILITIES,
+  type WsBootstrapNegotiateInput,
 } from "@synara/contracts";
-import { controllerProtocol } from "../../../server/src/hostConnections/dialer";
+import { version as controllerBuild } from "../../../server/package.json" with { type: "json" };
+
+const controllerProtocol: WsBootstrapNegotiateInput = {
+  protocolEpoch: WS_PROTOCOL_EPOCH,
+  minRevision: WS_PROTOCOL_MIN_REVISION,
+  maxRevision: WS_PROTOCOL_MAX_REVISION,
+  clientBuild: controllerBuild,
+  requiredCapabilities: [...WS_CLIENT_REQUIRED_CAPABILITIES],
+};
 
 /** Ordinary wire RPC, including real peer negotiation. No app state is injected. */
 export async function workspaceRpc(origin: string, prefix = "", token?: string) {

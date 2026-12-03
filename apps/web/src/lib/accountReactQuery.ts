@@ -1,12 +1,8 @@
-import { readWorkspaceSessions, reconcileWorkspaceAccount } from "./hosts/workspaceSessions";
 import {
   controlAccountScope,
   accountStatusScope,
   adoptControlAccountScope,
 } from "./hosts/controlQueryScope";
-import { remoteHostQueryKeys } from "./hosts/queries";
-import { readExecutionContext } from "./hosts/executionContext";
-import { deactivateHost } from "./hosts/activeHost";
 // FILE: accountReactQuery.ts
 // Purpose: React Query options and invalidation for the Synara account session.
 // Layer: Web data-fetching (see serverReactQuery.ts for the conventions).
@@ -47,24 +43,11 @@ export function accountBillingQueryOptions(status: AccountStatus | null) {
 }
 
 /**
- * How often the status is re-read while a remote workspace is open: an account
- * change made elsewhere must close that workspace's frames promptly (see
- * watchAccountIdentityChanges), even in a window that is not focused.
- */
-export const ACCOUNT_STATUS_REMOTE_WORKSPACE_INTERVAL_MS = 60_000;
-
-/**
  * How often it is re-read otherwise. Each read is a `/me` on the account API
  * (and, once the 5-minute access token has expired, a refresh too); focus,
  * reconnect and the account mutations already re-read it when it can change.
  */
 export const ACCOUNT_STATUS_INTERVAL_MS = 10 * 60_000;
-
-function accountStatusRefetchInterval(): number {
-  return readExecutionContext()?.remote || readWorkspaceSessions().length > 0
-    ? ACCOUNT_STATUS_REMOTE_WORKSPACE_INTERVAL_MS
-    : ACCOUNT_STATUS_INTERVAL_MS;
-}
 
 /**
  * The account session for this machine. The server refreshes tokens as part of
@@ -82,9 +65,7 @@ export function accountStatusQueryOptions() {
     staleTime: 60_000,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    // Re-evaluated whenever the query settles or an observer re-renders, so
-    // opening a remote workspace tightens it without waiting out 10 minutes.
-    refetchInterval: accountStatusRefetchInterval,
+    refetchInterval: ACCOUNT_STATUS_INTERVAL_MS,
     retry: 1,
   });
 }
@@ -137,8 +118,7 @@ export async function invalidateAccountStatus(queryClient: QueryClient): Promise
 export function removeAccountScopedQueries(queryClient: QueryClient): void {
   const filter = {
     predicate: (query: { queryKey: readonly unknown[] }) =>
-      (query.queryKey[0] === "account" && query.queryKey[1] !== "status") ||
-      query.queryKey[0] === remoteHostQueryKeys.all[0],
+      query.queryKey[0] === "account" && query.queryKey[1] !== "status",
   };
   void queryClient.cancelQueries(filter);
   queryClient.removeQueries(filter);
@@ -173,29 +153,9 @@ export function watchAccountIdentityChanges(queryClient: QueryClient): () => voi
     if (!status) return;
     const nextScope = accountStatusScope(status);
     adoptControlAccountScope(status);
-    reconcileWorkspaceAccount(status);
     if (nextScope === knownScope) return;
     knownScope = nextScope;
     removeAccountScopedQueries(queryClient);
-    const remote = readExecutionContext()?.remote;
-    if (
-      remote &&
-      (status.state !== "signed-in" ||
-        status.me.id !== remote.userId ||
-        status.me.organization.id !== remote.organizationId ||
-        status.accountAuthority !== remote.accountAuthority)
-    ) {
-      try {
-        deactivateHost();
-      } catch {
-        // Never leave the previous account's transcript visible to the new one
-        // if browser storage prevents draft recovery and the reload guard fails.
-        const message = document.createElement("main");
-        message.textContent =
-          "Account changed. Editor recovery could not be saved because browser storage is unavailable. Restore storage access, then reload to return to this computer.";
-        document.body.replaceChildren(message);
-      }
-    }
   });
 }
 

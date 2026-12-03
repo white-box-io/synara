@@ -1,8 +1,4 @@
 import { WS_SIDECHAT_SOURCE_TRANSCRIPT_CAPABILITY } from "@synara/contracts";
-import {
-  remoteMethodUnavailable,
-  REMOTE_NATIVE_UNAVAILABLE,
-} from "@synara/shared/remoteCapabilities";
 import { readExecutionContext } from "./lib/hosts/executionContext";
 import {
   getConnectionClients,
@@ -520,12 +516,7 @@ export function createWsNativeApi(): NativeApi {
     useComputerStateStore.getState().clear();
   });
   const { execution: transport, controller } = getConnectionClients();
-  const remoteExecution = Boolean(readExecutionContext()?.remote);
-  const executionRequest: typeof transport.request = (...args) => {
-    if (remoteExecution && remoteMethodUnavailable(args[0]))
-      return Promise.reject(new Error(REMOTE_NATIVE_UNAVAILABLE));
-    return transport.request(...args);
-  };
+  const executionRequest: typeof transport.request = (...args) => transport.request(...args);
   let unsubscribeDomainEventTransport: (() => void) | null = null;
   const projectAgentSubscribeCounts = new Map<string, number>();
   transport.onStateChange((state) => emitWsTransportState(state), { replayCurrent: true });
@@ -569,15 +560,12 @@ export function createWsNativeApi(): NativeApi {
   transport.subscribe(WS_CHANNELS.automationEvent, (message) => {
     automationEventListeners.emit(message.data);
   });
-  // Remote hosts reject these local-only streams; subscribing would trigger reconnects.
-  if (!remoteExecution) {
-    transport.subscribe(DEVICE_WS_CHANNELS.event, (message) => {
-      deviceEventListeners.emit(message.data);
-    });
-    transport.subscribe(COMPUTER_WS_CHANNELS.event, (message) => {
-      computerEventListeners.emit(message.data);
-    });
-  }
+  transport.subscribe(DEVICE_WS_CHANNELS.event, (message) => {
+    deviceEventListeners.emit(message.data);
+  });
+  transport.subscribe(COMPUTER_WS_CHANNELS.event, (message) => {
+    computerEventListeners.emit(message.data);
+  });
   // Do not open the Tasks stream when the connected server has refused it.
   if (TASKS_OFFERED_BY_BUILD) {
     transport.subscribe(WS_CHANNELS.todoEvent, (message) => {
@@ -603,7 +591,7 @@ export function createWsNativeApi(): NativeApi {
     dialogs: {
       pickFolder: async () => {
         const context = readExecutionContext();
-        if (context?.remote || !window.desktopBridge) {
+        if (!window.desktopBridge) {
           const { showExecutionFolderPicker } = await import("./lib/hosts/ExecutionFolderPicker");
           return showExecutionFolderPicker({
             label: context?.execution.label ?? "this computer",
@@ -720,7 +708,6 @@ export function createWsNativeApi(): NativeApi {
         window.open(externalUrl, "_blank", "noopener,noreferrer");
       },
       showInFolder: async (path) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           await window.desktopBridge.showInFolder(path);
         }
@@ -1043,32 +1030,9 @@ export function createWsNativeApi(): NativeApi {
         controller.request(WS_METHODS.accountOpenVerificationUrl, input),
     },
     hosts: {
-      remoteAccess: (input) =>
-        controller.request(
-          WS_METHODS.hostsRemoteAccess,
-          { request: input },
-          { timeoutMs: 11 * 60_000 },
-        ),
       listHosts: () => controller.request(WS_METHODS.hostsList),
       updateHost: (input) => controller.request(WS_METHODS.hostsUpdate, input),
       deleteHost: (input) => controller.request(WS_METHODS.hostsDelete, input),
-      listDevices: () => controller.request(WS_METHODS.hostsListDevices),
-      revokeDevice: (input) => controller.request(WS_METHODS.hostsRevokeDevice, input),
-      approveDeviceLink: (input) => controller.request(WS_METHODS.hostsApproveDeviceLink, input),
-      requestGrant: (input) => controller.request(WS_METHODS.hostsRequestGrant, input),
-      enrollment: () => controller.request(WS_METHODS.hostsEnrollment),
-      unlinkLocalHost: () => controller.request(WS_METHODS.hostsUnlinkLocalHost),
-      listSessions: () => controller.request(WS_METHODS.hostsListSessions),
-      endSession: (input) => controller.request(WS_METHODS.hostsEndSession, input),
-      beginSyncKeyPairing: () => controller.request(WS_METHODS.hostsBeginSyncKeyPairing),
-      offerSyncKey: (input) => controller.request(WS_METHODS.hostsOfferSyncKey, input),
-      receiveSyncKey: () => controller.request(WS_METHODS.hostsReceiveSyncKey),
-      confirmSyncKey: (input) => controller.request(WS_METHODS.hostsConfirmSyncKey, input),
-      // Dialing races several transports with a 3s deadline and then does a
-      // two-round-trip handshake; the default RPC deadline is too tight.
-      connect: (input) => controller.request(WS_METHODS.hostsConnect, input, { timeoutMs: 30_000 }),
-      disconnect: (input) => controller.request(WS_METHODS.hostsDisconnect, input),
-      listConnections: () => controller.request(WS_METHODS.hostsListConnections),
     },
     projectAgent: {
       getOverview: (input) => executionRequest(WS_METHODS.projectAgentGetOverview, input),
@@ -1218,11 +1182,10 @@ export function createWsNativeApi(): NativeApi {
       onEvent: computerEventListeners.subscribe,
     },
     browser: {
-      ...(!remoteExecution && window.desktopBridge?.browser?.vault
+      ...(window.desktopBridge?.browser?.vault
         ? { vault: window.desktopBridge.browser.vault }
         : {}),
       open: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.open(input);
         }
@@ -1237,7 +1200,6 @@ export function createWsNativeApi(): NativeApi {
         return emitFallbackBrowserState(input.threadId);
       },
       close: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.close(input);
         }
@@ -1250,40 +1212,34 @@ export function createWsNativeApi(): NativeApi {
         return emitFallbackBrowserState(input.threadId);
       },
       hide: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           await window.desktopBridge.browser.hide(input);
         }
       },
       getState: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.getState(input);
         }
         return cloneBrowserState(getFallbackBrowserState(input.threadId));
       },
       setPanelBounds: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           await window.desktopBridge.browser.setPanelBounds(input);
           return;
         }
       },
       attachWebview: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.attachWebview(input);
         }
         return cloneBrowserState(getFallbackBrowserState(input.threadId));
       },
       detachWebview: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           await window.desktopBridge.browser.detachWebview(input);
         }
       },
       copyLink: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           await window.desktopBridge.browser.copyLink(input);
           return;
@@ -1291,7 +1247,6 @@ export function createWsNativeApi(): NativeApi {
         throw new Error("Copying the browser link requires the desktop app.");
       },
       copyScreenshotToClipboard: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           await window.desktopBridge.browser.copyScreenshotToClipboard(input);
           return;
@@ -1299,16 +1254,13 @@ export function createWsNativeApi(): NativeApi {
         throw new Error("Browser screenshots require the desktop app.");
       },
       captureScreenshot: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.captureScreenshot(input);
         }
         throw new Error("Browser screenshots require the desktop app.");
       },
-      capturePreview: async (input) =>
-        remoteExecution ? null : (window.desktopBridge?.browser.capturePreview(input) ?? null),
+      capturePreview: async (input) => window.desktopBridge?.browser.capturePreview(input) ?? null,
       navigate: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.navigate(input);
         }
@@ -1324,28 +1276,24 @@ export function createWsNativeApi(): NativeApi {
         return emitFallbackBrowserState(input.threadId);
       },
       reload: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.reload(input);
         }
         return cloneBrowserState(getFallbackBrowserState(input.threadId));
       },
       goBack: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.goBack(input);
         }
         return cloneBrowserState(getFallbackBrowserState(input.threadId));
       },
       goForward: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.goForward(input);
         }
         return cloneBrowserState(getFallbackBrowserState(input.threadId));
       },
       newTab: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.newTab(input);
         }
@@ -1359,7 +1307,6 @@ export function createWsNativeApi(): NativeApi {
         return emitFallbackBrowserState(input.threadId);
       },
       closeTab: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.closeTab(input);
         }
@@ -1381,7 +1328,6 @@ export function createWsNativeApi(): NativeApi {
         return emitFallbackBrowserState(input.threadId);
       },
       selectTab: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           return window.desktopBridge.browser.selectTab(input);
         }
@@ -1392,21 +1338,18 @@ export function createWsNativeApi(): NativeApi {
         return emitFallbackBrowserState(input.threadId);
       },
       openDevTools: async (input) => {
-        if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
         if (window.desktopBridge) {
           await window.desktopBridge.browser.openDevTools(input);
         }
       },
       annotations: {
         start: async (input) => {
-          if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
           if (window.desktopBridge) {
             return window.desktopBridge.browser.annotations.start(input);
           }
           throw new Error("Browser annotations require the desktop app.");
         },
         cancel: async (input) => {
-          if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
           if (window.desktopBridge) {
             await window.desktopBridge.browser.annotations.cancel(input);
             return;
@@ -1414,7 +1357,6 @@ export function createWsNativeApi(): NativeApi {
           throw new Error("Browser annotations require the desktop app.");
         },
         syncMarkers: async (input) => {
-          if (remoteExecution) throw new Error(REMOTE_NATIVE_UNAVAILABLE);
           if (window.desktopBridge) {
             await window.desktopBridge.browser.annotations.syncMarkers(input);
             return;
@@ -1422,7 +1364,6 @@ export function createWsNativeApi(): NativeApi {
           throw new Error("Browser annotations require the desktop app.");
         },
         onEvent: (callback) => {
-          if (remoteExecution) return () => {};
           if (window.desktopBridge) {
             return window.desktopBridge.browser.annotations.onEvent(callback);
           }
@@ -1430,14 +1371,12 @@ export function createWsNativeApi(): NativeApi {
         },
       },
       onState: (callback) => {
-        if (remoteExecution) return () => {};
         if (window.desktopBridge) {
           return window.desktopBridge.browser.onState(callback);
         }
         return fallbackBrowserStateListeners.subscribe(callback);
       },
       onCopyLink: (callback) => {
-        if (remoteExecution) return () => {};
         if (window.desktopBridge) {
           return window.desktopBridge.browser.onBrowserCopyLink(callback);
         }

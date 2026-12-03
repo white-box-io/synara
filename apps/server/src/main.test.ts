@@ -183,7 +183,6 @@ it.layer(testLayer)("server CLI command", (it) => {
       assert.equal(resolvedConfig?.autoBootstrapProjectFromCwd, false);
       assert.equal(resolvedConfig?.logProviderEvents, false);
       assert.equal(resolvedConfig?.logWebSocketEvents, false);
-      assert.equal(resolvedConfig?.remoteBillingPolicyRequired, false);
       assert.equal(stop.mock.calls.length, 1);
     }),
   );
@@ -400,7 +399,6 @@ it.layer(testLayer)("server CLI command", (it) => {
       assert.equal(resolvedConfig?.devUrl?.toString(), "http://localhost:5173/");
       assert.equal(resolvedConfig?.noBrowser, true);
       assert.equal(resolvedConfig?.authToken, "env-token");
-      assert.equal(resolvedConfig?.remoteBillingPolicyRequired, true);
       assert.equal(resolvedConfig?.desktopShutdownToken, "shutdown-token");
       assert.equal(resolvedConfig?.migrationDivergenceConsent, "migration-consent");
       // Explicit SSH forwarding remains independent of managed Cloudflare access.

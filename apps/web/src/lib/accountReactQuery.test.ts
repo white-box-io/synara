@@ -7,7 +7,6 @@
 import type { AccountStatus } from "@synara/contracts";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { remoteHostQueryKeys } from "./hosts/queries";
 import { readWorkspaceSessions } from "./hosts/workspaceSessions";
 
 import {
@@ -55,14 +54,6 @@ describe("accountStatusQueryOptions polling", () => {
     expect(refetchIntervalMs()).toBe(10 * 60_000);
   });
 
-  // An account change elsewhere must still close remote workspace frames promptly.
-  it("keeps the 1-minute read while a remote workspace is open", () => {
-    vi.mocked(readWorkspaceSessions).mockReturnValue([
-      {} as ReturnType<typeof readWorkspaceSessions>[number],
-    ]);
-    expect(refetchIntervalMs()).toBe(60_000);
-  });
-
   it("keeps the focus and reconnect re-reads", () => {
     expect(accountStatusQueryOptions()).toMatchObject({
       refetchOnWindowFocus: true,
@@ -98,7 +89,7 @@ describe("watchAccountIdentityChanges", () => {
     const a = signedIn("user_a");
     queryClient.setQueryData(accountQueryKeys.status(), a);
     const unsubscribe = watchAccountIdentityChanges(queryClient);
-    const oldKey = remoteHostQueryKeys.hosts();
+    const oldKey = accountQueryKeys.billing("hosts");
     let finish!: (hosts: string[]) => void;
     const pending = queryClient
       .fetchQuery({
@@ -114,7 +105,7 @@ describe("watchAccountIdentityChanges", () => {
       ...a,
       me: { ...a.me, organization: { id: "other-org", name: "Other workspace" } },
     });
-    const newKey = remoteHostQueryKeys.hosts();
+    const newKey = accountQueryKeys.billing("hosts");
     expect(newKey).not.toEqual(oldKey);
     queryClient.setQueryData(newKey, ["new workspace host"]);
     finish(["private old workspace host"]);

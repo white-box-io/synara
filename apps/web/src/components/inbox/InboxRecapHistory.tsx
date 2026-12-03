@@ -3,8 +3,6 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { useState, type ReactNode } from "react";
 import { useAccount } from "~/hooks/useAccount";
 import { ensureNativeApi } from "~/nativeApi";
-import { readExecutionContext } from "~/lib/hosts/executionContext";
-import { readHostsApi } from "~/lib/hosts/api";
 import { useAccountDialogStore } from "~/components/account/accountDialogStore";
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
@@ -48,13 +46,8 @@ function PrivateRecapHistory({
   expectedOrganizationId,
 }: HistoryProps & { scope: string; expectedUserId: string; expectedOrganizationId: string }) {
   const queryClient = useQueryClient();
-  // Remote frames run in the controller's timezone, not on the source host.
-  // Their recap window cannot be saved under the source host's identity.
-  const executionContext = readExecutionContext();
-  const isRemoteExecution = Boolean(executionContext?.remoteHostId || executionContext?.remote);
-  const recapSaveDescription = isRemoteExecution
-    ? "Remote recaps sync privately from their source computer when signed in. To save one immediately, open the Inbox on that computer. Saved history remains available here."
-    : "Your signed-in computer automatically saves recaps, including project names, to your private account. Save privately updates this day now. Saved history stays available when this computer is offline.";
+  const recapSaveDescription =
+    "Your signed-in computer automatically saves recaps, including project names, to your private account. Save privately updates this day now. Saved history stays available when this computer is offline.";
   const [open, setOpen] = useState(false);
   const queryKey = ["account", "inboxRecaps", scope] as const;
   const history = useInfiniteQuery({
@@ -73,10 +66,8 @@ function PrivateRecapHistory({
   const save = useMutation({
     mutationFn: async () => {
       if (!recap) throw new Error("Load a recap before saving it.");
-      if (isRemoteExecution) throw new Error("Save recaps on their source computer.");
       const api = ensureNativeApi();
-      const hostsApi = readHostsApi();
-      const sourceHostId = hostsApi ? (await hostsApi.enrollment()).host?.id : undefined;
+      const sourceHostId: string | undefined = undefined;
       if (!sourceHostId)
         throw new Error("Link this computer to your account before saving a recap.");
       const start = new Date(recap.totals.from);
@@ -118,7 +109,7 @@ function PrivateRecapHistory({
         <Button
           variant="outline"
           size="sm"
-          disabled={!recap || save.isPending || isRemoteExecution}
+          disabled={!recap || save.isPending}
           onClick={() => save.mutate()}
         >
           {save.isPending ? "Saving…" : "Save privately"}

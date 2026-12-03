@@ -405,7 +405,7 @@ function ActiveAltoCard(props: {
   billing: AccountBillingStatus;
   disabled: boolean;
   onManage: () => void;
-  onOpenSection: (section: "connections" | "profile") => void;
+  onOpenSection: (section: "profile") => void;
 }) {
   const { billing } = props;
   const ending = billing.cancelAtPeriodEnd;
@@ -434,16 +434,6 @@ function ActiveAltoCard(props: {
               <ExternalLinkIcon />
             </Button>
           ) : null
-        }
-      />
-      <SettingsListRow
-        title="Remote, approvals and alerts"
-        description="Pair your computers to reach your agents from anywhere."
-        actions={
-          <Button variant="ghost" size="sm" onClick={() => props.onOpenSection("connections")}>
-            Connections
-            <ChevronRightIcon />
-          </Button>
         }
       />
       <SettingsListRow

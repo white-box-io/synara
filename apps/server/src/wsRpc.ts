@@ -9,17 +9,6 @@ import {
 } from "./desktopUpdateRpc";
 import { QueuedTurnPromotionRepository } from "./persistence/Services/QueuedTurnPromotions";
 import { AutomationRepository } from "./persistence/Services/AutomationRepository";
-import { RemoteAgentResult } from "@synara/contracts";
-import { parseComputerInvocation } from "@synara/shared/computerInvocation";
-import { superviseHostConnections } from "./hostConnections/supervisor";
-import { remoteConnectionsUnavailableReason } from "./remoteFeaturePolicy";
-import { accountStateDirectory } from "./accountAuth";
-import { REMOTE_NATIVE_UNAVAILABLE } from "@synara/shared/remoteCapabilities";
-import { AuthControlPlane } from "./auth/Services/AuthControlPlane";
-import { RemoteDeviceTrustRepository } from "./persistence/Services/RemoteDeviceTrust";
-import { makeRemoteAccessManagement } from "./remotePairing/management";
-import { RemoteHostTrustRepository } from "./persistence/Services/RemoteHostTrust";
-import { readAccountCredentials, accountApiIssuer } from "./accountAuth";
 import { EditorDebugService } from "./editor/debugService";
 import { EditorLanguageService } from "./editor/languageService";
 import { requireNativeEditor } from "./editor/nativeEditorGate";
@@ -131,11 +120,6 @@ import {
 import { ProjectAgentRepository } from "./persistence/Services/ProjectAgentRepository";
 import { authErrorResponse, makeEffectAuthRequest } from "./auth/effectHttp";
 import {
-  decideWithBillingPolicy,
-  isTrustedLocalServerToken,
-  runWithRemoteAdmission,
-} from "./auth/remoteAccess";
-import {
   ServerAuth,
   AuthError,
   type AuthRequest,
@@ -215,10 +199,7 @@ import {
   OrchestrationCommandPreviouslyRejectedError,
   ProviderDeliveryRecoveryError,
 } from "./orchestration/Errors";
-import {
-  makeDispatchCommandNormalizer,
-  withoutRemoteResumeComputerGrant,
-} from "./orchestration/dispatchCommandNormalization";
+import { makeDispatchCommandNormalizer } from "./orchestration/dispatchCommandNormalization";
 import { sanitizeOrchestrationEventProviderOptions } from "./orchestration/providerOptionsSecurity";
 import { prepareQuitResume } from "./orchestration/quitResume";
 import { makeImportThreadHandler } from "./orchestration/importThreadRoute";
@@ -287,12 +268,6 @@ import {
 import { makeAccountRpcHandlers } from "./wsAccountRpc";
 import { makeMcpConnectorRpcHandlers } from "./wsMcpConnectorRpc";
 import { makeHostsRpcHandlers } from "./wsHostsRpc";
-import {
-  RemoteSessionRegistryService,
-  type RemoteSessionRegistry,
-} from "./remoteSessions/sessionRegistry";
-import { HostConnectionRegistryService } from "./hostConnections/registry";
-import { makeHostConnectionsPort } from "./hostConnections/port";
 import { isOwnerRole, projectProviderStatusesForWsSession } from "./wsOwnerOnly";
 import {
   negotiateWsCompatibility,
@@ -618,7 +593,6 @@ const makeWsRpcHandlersLayer = () =>
       const workspaceEntries = yield* WorkspaceEntries;
       const workspaceFileSystem = yield* WorkspaceFileSystem;
       const threadDiagnostics = yield* ThreadDiagnosticsQuery;
-      const remoteSessions = yield* RemoteSessionRegistryService;
       const eventStore = yield* OrchestrationEventStore;
       const providerRuntimeEvents = yield* ProviderRuntimeEventRepository;
       const readOwnerThreadDiagnostics = makeOwnerThreadDiagnosticReader({
@@ -1345,93 +1319,7 @@ const makeWsRpcHandlersLayer = () =>
         accountSession,
         openBrowser: (url) => open.openBrowser(url),
       });
-      const hostConnectionRegistry = yield* HostConnectionRegistryService;
-      const hostTrust = yield* RemoteHostTrustRepository;
-      const deviceTrust = yield* RemoteDeviceTrustRepository;
-      const authControlPlane = yield* AuthControlPlane;
-      const readRemoteAccountBinding = async () => {
-        const credentials = await readAccountCredentials(
-          accountStateDirectory(config.baseDir, config.devUrl),
-        );
-        if (!credentials?.userId) return undefined;
-        const local = await Effect.runPromise(serverEnvironment.getDescriptor);
-        return {
-          controllerEnvironmentId: local.environmentId,
-          accountAuthority: accountApiIssuer(credentials.accountUrl),
-          userId: credentials.userId,
-          organizationId: credentials.organizationId,
-        };
-      };
-      const hostConnections = makeHostConnectionsPort({
-        accountSession,
-        registry: hostConnectionRegistry,
-        setDesired: async (hostId, desired) => {
-          const binding = await readRemoteAccountBinding();
-          if (binding) await Effect.runPromise(hostTrust.setDesired(binding, hostId, desired));
-        },
-        listPaired: async () => {
-          const binding = await readRemoteAccountBinding();
-          if (!binding) return [];
-          return (await Effect.runPromise(hostTrust.listPaired(binding))).map(
-            ({ hostId, environmentId }) => ({ hostId, environmentId }),
-          );
-        },
-        listDesired: async () => {
-          const binding = await readRemoteAccountBinding();
-          if (!binding) return [];
-          return (await Effect.runPromise(hostTrust.listDesired(binding))).map(
-            ({ hostId, environmentId, label }) => ({ hostId, environmentId, label }),
-          );
-        },
-        readTrust: async (host) => {
-          const credentials = await readAccountCredentials(
-            accountStateDirectory(config.baseDir, config.devUrl),
-          );
-          if (!credentials?.userId) return undefined;
-          const local = await Effect.runPromise(serverEnvironment.getDescriptor);
-          const trusted = await Effect.runPromise(
-            hostTrust.get(
-              {
-                controllerEnvironmentId: local.environmentId,
-                accountAuthority: accountApiIssuer(credentials.accountUrl),
-                userId: credentials.userId,
-                organizationId: credentials.organizationId,
-              },
-              host.environmentId,
-            ),
-          );
-          return trusted?.pairedAt && trusted.hostId === host.id
-            ? {
-                ...trusted,
-                executionScope: {
-                  environmentId: trusted.environmentId,
-                  channel: trusted.channel,
-                  accountAuthority: accountApiIssuer(credentials.accountUrl),
-                  userId: credentials.userId,
-                  organizationId: credentials.organizationId,
-                },
-              }
-            : undefined;
-        },
-      });
-      if (!remoteConnectionsUnavailableReason(config.stateDir)) {
-        const stopConnections = superviseHostConnections(hostConnections, hostConnectionRegistry);
-        yield* Effect.addFinalizer(() => Effect.sync(stopConnections));
-      }
-      const hostsRpcHandlers = makeHostsRpcHandlers({
-        remoteAccess: makeRemoteAccessManagement({
-          config,
-          environment: serverEnvironment,
-          control: authControlPlane,
-          devices: deviceTrust,
-          hosts: hostTrust,
-          account: accountSession,
-          connections: hostConnectionRegistry,
-        }),
-        accountSession,
-        remoteSessions,
-        hostConnections,
-      });
+      const hostsRpcHandlers = makeHostsRpcHandlers({ accountSession });
       const tasksEnabled = isServerBetaFeatureEnabled("tasks");
       const tasksUnavailableError = () =>
         new WsRpcError({
@@ -1563,19 +1451,6 @@ const makeWsRpcHandlersLayer = () =>
       });
 
       return AdmittedWsFeatureRpcGroup.of({
-        [WS_METHODS.agentGatewayCall]: (call) =>
-          rpcEffect(
-            Effect.gen(function* () {
-              const principal = yield* CurrentManagedAttachmentPrincipal;
-              if (!agentGateway?.handleRemoteTool)
-                return yield* Effect.fail(
-                  new WsRpcError({ message: "Remote agent tools require an updated server." }),
-                );
-              const result = yield* agentGateway.handleRemoteTool(call, principal.ownerId);
-              return yield* Schema.decodeUnknownEffect(RemoteAgentResult)(result);
-            }),
-            "Remote agent tool failed",
-          ),
         [ORCHESTRATION_WS_METHODS.settleTurnDispatch]: ({ command }) =>
           rpcEffect(
             Effect.gen(function* () {
@@ -1600,28 +1475,12 @@ const makeWsRpcHandlersLayer = () =>
         [ORCHESTRATION_WS_METHODS.dispatchCommand]: (command) =>
           rpcEffect(
             Effect.gen(function* () {
-              const principal = yield* CurrentManagedAttachmentPrincipal;
-              if (
-                principal.ownerId.startsWith("remote-device:") &&
-                (("enableComputerControl" in command && command.enableComputerControl) ||
-                  ("computerControlMode" in command &&
-                    command.computerControlMode &&
-                    command.computerControlMode !== "off") ||
-                  (command.type === "thread.turn.start" &&
-                    parseComputerInvocation(command.message.text)) ||
-                  (command.type === "thread.message.edit-and-resend" &&
-                    parseComputerInvocation(command.text)))
-              ) {
-                return yield* Effect.fail(new WsRpcError({ message: REMOTE_NATIVE_UNAVAILABLE }));
-              }
               // Refuse creating or re-kinding a Hub if the shared feature policy disables it.
               if (!isServerGroupsEnabled() && isGroupProjectCommand(command)) {
                 return yield* Effect.fail(new WsRpcError({ message: GROUPS_BETA_ONLY_MESSAGE }));
               }
               const { command: normalizedCommand, prepareWorkspaceRoot } =
-                yield* normalizeDispatchCommand({
-                  command: withoutRemoteResumeComputerGrant(command, principal.ownerId),
-                });
+                yield* normalizeDispatchCommand({ command });
               // A paused/archived group's coordinator must not run turns —
               // the picker filters them out, but the server enforces it.
               if (
@@ -3724,7 +3583,6 @@ export function authenticateRpcWebSocketUpgrade(input: {
   readonly legacyToken: string | null;
   readonly request: AuthRequest;
   readonly serverAuth: Pick<ServerAuthShape, "authenticateWebSocketUpgrade">;
-  readonly remoteSessions: RemoteSessionRegistry;
 }): Effect.Effect<AuthenticatedSession | null, AuthError> {
   const explicitCredential =
     input.request.url?.searchParams.has("wsToken") ||
@@ -3732,30 +3590,17 @@ export function authenticateRpcWebSocketUpgrade(input: {
     Object.entries(input.request.cookies).some(
       ([name, value]) => /^synara_session(?:_\d+)?$/.test(name) && Boolean(value),
     );
-  const route = (remoteBillingEnforced: boolean): "local" | "authenticate" => {
-    // The local desktop retains its private-token authority even with a stale browser cookie.
-    if (remoteBillingEnforced && isTrustedLocalServerToken(input.config, input.legacyToken))
-      return "local";
-    // An explicit client ticket must retain its client role even on an otherwise
-    // accountless loopback server. Never promote an authenticated remote bridge.
-    if (explicitCredential) return "authenticate";
-    if (
-      !remoteBillingEnforced &&
-      (!requiresWebSocketAuthentication(input.config) ||
-        (isLoopbackHost(input.config.host) &&
-          !input.config.publicUrl &&
-          input.legacyToken === input.config.authToken))
-    )
-      return "local";
-    return "authenticate";
-  };
-  return decideWithBillingPolicy(input.remoteSessions, route).pipe(
-    Effect.flatMap((decision) =>
-      decision === "local"
-        ? Effect.succeed(null)
-        : input.serverAuth.authenticateWebSocketUpgrade(input.request),
-    ),
-  );
+  // An explicit client ticket must retain its client role even on an otherwise
+  // accountless loopback server.
+  if (explicitCredential) return input.serverAuth.authenticateWebSocketUpgrade(input.request);
+  if (
+    !requiresWebSocketAuthentication(input.config) ||
+    (isLoopbackHost(input.config.host) &&
+      !input.config.publicUrl &&
+      input.legacyToken === input.config.authToken)
+  )
+    return Effect.succeed(null);
+  return input.serverAuth.authenticateWebSocketUpgrade(input.request);
 }
 
 /**
@@ -3769,7 +3614,6 @@ export function authorizeDeviceFrameWebSocketUpgrade(input: {
   readonly legacyToken: string | null;
   readonly request: AuthRequest;
   readonly serverAuth: Pick<ServerAuthShape, "authenticateWebSocketUpgrade">;
-  readonly remoteSessions: RemoteSessionRegistry;
 }): Effect.Effect<boolean> {
   return authenticateRpcWebSocketUpgrade(input).pipe(
     Effect.as(true),
@@ -3825,7 +3669,6 @@ export function makeWebsocketRpcRouteLayer<R>(
           const config = yield* ServerConfig;
           const serverAuth = yield* ServerAuth;
           const sessions = yield* SessionCredentialService;
-          const remoteSessions = yield* RemoteSessionRegistryService;
           const url = trustedWebSocketRequestUrl(request, config);
           if (!url) {
             return HttpServerResponse.text("Forbidden", { status: 403 });
@@ -3843,7 +3686,6 @@ export function makeWebsocketRpcRouteLayer<R>(
             legacyToken,
             request: makeEffectAuthRequest(request),
             serverAuth,
-            remoteSessions,
           });
 
           if (!authenticatedSession) {
@@ -3865,16 +3707,7 @@ export function makeWebsocketRpcRouteLayer<R>(
               ),
             }),
           );
-          if (authenticatedSession.accessOrigin === "local") return yield* connection;
-          if (!remoteSessions.canAdmitRemoteSession())
-            return yield* new AuthError({
-              message: "Remote authorization unavailable.",
-              status: 503,
-            });
-          // Modern device bridges already register their outer socket with this registry.
-          return yield* attachmentPrincipal.ownerId.startsWith("remote-device:")
-            ? connection
-            : runWithRemoteAdmission(remoteSessions, authenticatedSession, connection);
+          return yield* connection;
         }).pipe(
           Effect.catchTags({
             AuthError: (error) => Effect.succeed(authErrorResponse(error)),
@@ -4003,7 +3836,6 @@ const runAuthorizedFrameConnection = <E, R>(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
     const serverAuth = yield* ServerAuth;
-    const remoteSessions = yield* RemoteSessionRegistryService;
     const sessions = yield* SessionCredentialService;
     const url = trustedWebSocketRequestUrl(request, config);
     if (url === null) return HttpServerResponse.text("Forbidden", { status: 403 });
@@ -4012,14 +3844,9 @@ const runAuthorizedFrameConnection = <E, R>(
       legacyToken: url.searchParams.get("token"),
       request: makeEffectAuthRequest(request),
       serverAuth,
-      remoteSessions,
     });
     return yield* authenticated
-      ? runWithRemoteAdmission(
-          remoteSessions,
-          authenticated,
-          sessions.runAuthenticatedConnection(authenticated.sessionId, connection),
-        )
+      ? sessions.runAuthenticatedConnection(authenticated.sessionId, connection)
       : connection;
   }).pipe(
     Effect.catch((error) =>
@@ -4034,14 +3861,14 @@ const runAuthorizedFrameConnection = <E, R>(
   );
 
 const deviceFrameRouteLayer = makeDeviceFrameRouteLayer<
-  ServerConfig | ServerAuth | RemoteSessionRegistryService | SessionCredentialService
+  ServerConfig | ServerAuth | SessionCredentialService
 >({
   authorizeUpgrade: authorizeFrameOrigin,
   runAuthorizedConnection: runAuthorizedFrameConnection,
 });
 
 const computerFrameRouteLayer = makeComputerFrameRouteLayer<
-  ServerConfig | ServerAuth | RemoteSessionRegistryService | SessionCredentialService
+  ServerConfig | ServerAuth | SessionCredentialService
 >({
   authorizeUpgrade: authorizeFrameOrigin,
   runAuthorizedConnection: runAuthorizedFrameConnection,

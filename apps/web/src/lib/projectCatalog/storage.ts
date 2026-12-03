@@ -5,10 +5,7 @@ import { emptyCatalog, type ProjectCatalog } from "./model";
 export function projectCatalogKey(): string | null {
   const context = readExecutionContext();
   if (!context) return null;
-  const remote = context.remote;
-  const account = remote
-    ? JSON.stringify([remote.accountAuthority, remote.userId, remote.organizationId])
-    : controlAccountScope();
+  const account = controlAccountScope();
   return `synara:project-catalog:v1:${encodeURIComponent(JSON.stringify([context.controller.environmentId, account]))}`;
 }
 const record = (item: unknown): item is Record<string, unknown> =>

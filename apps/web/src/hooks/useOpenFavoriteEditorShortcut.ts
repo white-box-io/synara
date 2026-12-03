@@ -11,7 +11,6 @@ import type { EditorId, ResolvedKeybindingsConfig } from "@synara/contracts";
 import { useEffect, useEffectEvent } from "react";
 
 import { isOpenFavoriteEditorShortcut } from "../keybindings";
-import { readExecutionContext } from "../lib/hosts/executionContext";
 import { readNativeApi } from "../nativeApi";
 import { useEditorLaunchers } from "./useEditorLaunchers";
 
@@ -27,7 +26,7 @@ export function useOpenFavoriteEditorShortcut({
   /** When false the listener is not registered (e.g. temporary threads with no project). */
   enabled?: boolean;
 }): void {
-  const enabled = (enabledProp ?? true) && !readExecutionContext()?.remote;
+  const enabled = enabledProp ?? true;
   const { preferredEditor, openInEditor } = useEditorLaunchers({
     keybindings,
     availableEditors,

@@ -5,11 +5,6 @@ import {
   isWorkspaceChatCreationCommand,
   registerWorkspaceChatCreation,
 } from "../lib/hosts/workspaceCommands";
-import {
-  WorkspacePanels,
-  WorkspaceFrameNavigation,
-  useWorkspaceSidebarControls,
-} from "../components/hosts/WorkspacePanels";
 import type { ResolvedKeybindingsConfig } from "@synara/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
@@ -605,7 +600,6 @@ function ChatRouteGlobalShortcuts() {
 }
 
 function ChatRouteLayout() {
-  const workspaceSidebarControls = useWorkspaceSidebarControls();
   const isEditorView = useLocation({
     select: (location) => (location.search as { view?: unknown }).view === "editor",
   });
@@ -666,21 +660,8 @@ function ChatRouteLayout() {
         </SidebarInstanceProvider>
       )}
       <Outlet />
-      <WorkspacePanels />
     </div>
   );
-
-  if (readWorkspaceFrame()) {
-    return (
-      <ChatShell open={false} controls={workspaceSidebarControls}>
-        <WorkspaceFrameNavigation />
-        <ChatRouteGlobalShortcuts />
-        <div className="relative flex h-svh min-h-0 min-w-0 flex-1">
-          <Outlet />
-        </div>
-      </ChatShell>
-    );
-  }
 
   // The shell (Codex-style): the left column holds the window-chrome strip over the fixed
   // rail and the off-canvas panel; the route column keeps its own header on the shell band.

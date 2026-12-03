@@ -17,7 +17,6 @@ import { VIDEO_DOWNLOAD_BLOB_LIMIT_MIB, downloadVideoUrl } from "~/lib/browserDo
 import { DownloadIcon, Loader2Icon } from "~/lib/icons";
 import { buildLocalImageUrl, localImageFileName } from "~/lib/localImageUrls";
 import { cn } from "~/lib/utils";
-import { isDesktopFrameResourceUrl } from "~/lib/wsHttpUrl";
 import { LocalImageErrorCard, useLocalImageDownloadClick } from "./LocalImagePreview";
 
 type LocalVideoPreviewStatus = "loading" | "ready" | "error";
@@ -112,13 +111,6 @@ export function LocalVideoPreview(props: LocalVideoPreviewProps) {
     setStoredLoad((current) => (current.generation === generation ? next(current) : current));
   };
 
-  const unsupportedHost = isDesktopFrameResourceUrl(load.url);
-  const { onPreviewReady } = props;
-  useEffect(() => {
-    // Nothing will load on this host; settle the caller's loading state.
-    if (unsupportedHost) onPreviewReady?.();
-  }, [onPreviewReady, unsupportedHost]);
-
   const handleDownloadClick = useLocalImageDownloadClick({
     downloadUrl,
     downloadName,
@@ -195,39 +187,30 @@ export function LocalVideoPreview(props: LocalVideoPreviewProps) {
   const errorCardClassName = cn(inline && "local-image-error--prose", props.className);
 
   // Inside a markdown link the card's download anchor would nest; keep the frame.
-  if (!(inline && props.isLinked) && (unsupportedHost || load.status === "error")) {
+  if (!(inline && props.isLinked) && load.status === "error") {
     return (
       <LocalImageErrorCard
         downloadUrl={downloadUrl}
         downloadName={downloadName}
         className={errorCardClassName}
-        title={
-          unsupportedHost
-            ? t("common:video_inlinePlaybackUnavailable")
-            : t("common:video_couldNotPlay")
-        }
-        subtitle={
-          unsupportedHost
-            ? t("common:video_inlinePlaybackUnavailableDescription")
-            : t("common:video_couldNotPlayDescription")
-        }
+        title={t("common:video_couldNotPlay")}
+        subtitle={t("common:video_couldNotPlayDescription")}
         downloadAriaLabel={t("common:video_downloadVideo")}
         retryAriaLabel={t("common:video_retryPreview")}
         onDownloadClick={handleDownloadClick}
-        onRetry={unsupportedHost ? undefined : props.onRetry}
+        onRetry={props.onRetry}
       />
     );
   }
 
-  // A linked frame on an unsupported host has nothing to wait for.
-  const status = unsupportedHost ? "error" : load.status;
+  const status = load.status;
   const showControls = !(inline && props.isLinked);
   const video = (
     // This previews an arbitrary local file chosen by the user or an agent, so
     // there is no caption track to offer; the rule targets authored media.
     // oxlint-disable-next-line jsx-a11y/media-has-caption
     <video
-      src={unsupportedHost ? undefined : load.url}
+      src={load.url}
       controls={showControls}
       controlsList="nodownload"
       preload="metadata"

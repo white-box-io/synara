@@ -11,10 +11,6 @@ import { Clock, Effect, Layer, Ref } from "effect";
 import { Headers } from "effect/unstable/http";
 import { RpcMiddleware, RpcSchema } from "effect/unstable/rpc";
 import {
-  remoteHostMethodUnavailable,
-  REMOTE_NATIVE_UNAVAILABLE,
-} from "@synara/shared/remoteCapabilities";
-import {
   provideWsConnectionSession,
   WS_CONNECTION_SESSION_HEADER,
   WsConnectionSessions,
@@ -197,12 +193,6 @@ export const wsRequestAdmissionMiddlewareLayer = Layer.effect(
       // Unknown transport context must never inherit local-loopback identity.
       if (!session) {
         return Effect.fail(new WsRpcError({ message: "Unauthorized request." }));
-      }
-      if (
-        session.attachmentPrincipal.ownerId.startsWith("remote-device:") &&
-        remoteHostMethodUnavailable(options.rpc._tag)
-      ) {
-        return Effect.fail(new WsRpcError({ message: REMOTE_NATIVE_UNAVAILABLE }));
       }
       const scoped = provideWsConnectionSession(effect, session);
       return RpcSchema.isStreamSchema(options.rpc.successSchema)

@@ -6,7 +6,7 @@
 // Layer: Web UI overlay (mounted once from the root route)
 
 import type { ProjectImportProvider, ProviderKind } from "@synara/contracts";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { APP_BASE_NAME } from "~/branding";
 import { ProfileSetupForm } from "~/components/account/OnboardingDialog";
@@ -49,7 +49,6 @@ import {
 import { ONBOARDING_STAGE_CARD_CLASS_NAME } from "./stage/stageTokens";
 import { AccountStep } from "./steps/AccountStep";
 import { ImportStep } from "./steps/ImportStep";
-import { PairStep } from "./steps/PairStep";
 import { ProvidersStep } from "./steps/ProvidersStep";
 import { type OnboardingReceiptRow, ReadyStep } from "./steps/ReadyStep";
 import { useOnboardingImportScan } from "./useOnboardingImportScan";
@@ -92,7 +91,6 @@ function OnboardingFlow(props: {
     readExecutionContext()?.controller.capabilities.remoteConnections === true;
 
   const [step, setStep] = useState<OnboardingStep>("welcome");
-  const [pairedDevice, setPairedDevice] = useState<string | null>(null);
 
   // Latched once the account status is known: signing in on the account step must not
   // pull that step out from under the user.
@@ -107,7 +105,8 @@ function OnboardingFlow(props: {
   // old stacked modal.
   const needsProfile =
     account.profileSyncEnabled && account.me !== null && (account.me.profile ?? null) === null;
-  const afterAccount: OnboardingStep = remoteAvailable ? "pair" : "ready";
+
+  const afterAccount: OnboardingStep = "ready";
 
   const providerSummary = providerSetup.summary;
   const connectedProviders = providerSetup.rows
@@ -167,7 +166,6 @@ function OnboardingFlow(props: {
     if (finishAfterProject && !projectBusy) onComplete();
   }, [finishAfterProject, projectBusy, onComplete]);
 
-  const onPaired = useCallback((deviceName: string) => setPairedDevice(deviceName), []);
   const windowControlsGutterClassName = useDesktopTopBarWindowControlsGutterClassName();
   const hasLeadingWindowControls = useHasDesktopLeadingWindowControls();
 
@@ -395,8 +393,6 @@ function OnboardingFlow(props: {
             )}
           </OnboardingScreen>
         );
-      case "pair":
-        return <PairStep number={stepNumber} onMac={onMac} onNext={goNext} onPaired={onPaired} />;
       case "ready": {
         const receipt: OnboardingReceiptRow[] = [
           {
@@ -430,11 +426,6 @@ function OnboardingFlow(props: {
                 : me.email
               : t("onboarding:receiptNotSignedIn"),
             done: me !== null,
-          });
-          receipt.push({
-            label: t("onboarding:receiptIphone"),
-            value: pairedDevice ?? t("onboarding:receiptNotConnected"),
-            done: pairedDevice !== null,
           });
         }
         return (

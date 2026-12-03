@@ -112,8 +112,6 @@ function parseBrowserAnnotationEvent(payload: unknown): BrowserAnnotationEvent |
 contextBridge.exposeInMainWorld("desktopBridge", {
   getWsUrl: getDesktopWsUrl,
   whenBackendReady: () => ipcRenderer.invoke(IPC.backendReady),
-  remoteResourceUrl: (hostId, reference) =>
-    ipcRenderer.sendSync(IPC.remoteResourceUrl, hostId, reference),
   // Absolute path for OS-dropped File objects (folders with spaces/parens, etc.).
   getPathForFile: (file: File) => {
     try {
@@ -172,8 +170,6 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   keepAwake: {
     getState: () => ipcRenderer.invoke(IPC.keepAwake.getState),
     setEnabled: (enabled) => ipcRenderer.invoke(IPC.keepAwake.setEnabled, enabled),
-    setRemoteAccessAllowed: (allowed) =>
-      ipcRenderer.invoke(IPC.keepAwake.setRemoteAccessAllowed, allowed),
   },
   computerPreview: {
     onFrame: (listener) => {

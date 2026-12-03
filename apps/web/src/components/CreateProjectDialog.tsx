@@ -1,4 +1,3 @@
-import { readExecutionContext } from "../lib/hosts/executionContext";
 import { appHistory } from "../appNavigation";
 import { ComputerPicker, useWorkspaceComputers } from "./hosts/ComputerPicker";
 import { FolderPathInput } from "../lib/hosts/FolderPathInput";
@@ -587,14 +586,6 @@ export function CreateProjectDialog(props: {
           setFormError(null);
           if (!nameEdited) setName("");
         }}
-        onManage={
-          readExecutionContext()?.controller.capabilities.remoteConnections === true
-            ? () => {
-                handleOpenChange(false);
-                navigate("/settings?section=connections");
-              }
-            : undefined
-        }
       />
     </div>
   );

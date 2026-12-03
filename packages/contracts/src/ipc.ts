@@ -37,7 +37,6 @@ import type {
   ListSavedInboxRecapsResponse,
   SavedInboxRecapIdInput,
 } from "./inboxRecaps";
-import type { RemoteResourceReference } from "./remoteResources";
 import type {
   EditorDebugStartInput,
   EditorDebugActionInput,
@@ -1091,7 +1090,6 @@ export interface DesktopBridge {
   getWsUrl: () => string | null;
   /** Resolves once the desktop has seen its backend become ready, or stop trying. */
   whenBackendReady?: () => Promise<void>;
-  remoteResourceUrl?: (hostId: string, reference: RemoteResourceReference) => string | null;
   /**
    * Absolute filesystem path for a File from drag/drop or file inputs.
    * Electron only (`webUtils.getPathForFile`). Returns null when unavailable.
@@ -1151,7 +1149,6 @@ export interface DesktopBridge {
   keepAwake?: {
     getState: () => Promise<DesktopKeepAwakeState>;
     setEnabled: (enabled: boolean) => Promise<DesktopKeepAwakeState>;
-    setRemoteAccessAllowed: (allowed: boolean) => Promise<DesktopKeepAwakeState>;
   };
   /**
    * Live desktop frames from the native computer frame tap, desktop app only.

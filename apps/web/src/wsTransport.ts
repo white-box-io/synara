@@ -32,7 +32,6 @@ import {
   COMPUTER_WS_CHANNELS,
   COMPUTER_WS_METHODS,
   WsBootstrapNegotiateResult,
-  RemoteConnectionUnavailable,
   WsBootstrapRpcGroup,
   WsDeviceRpcGroup,
   WsComputerRpcGroup,
@@ -318,7 +317,6 @@ const RECOVERY_ESCALATION_LOG_MS = 20_000;
 const TRIPPED_RECOVERY_MESSAGE =
   "Connection recovery stopped. Reload the app and check the operation's status.";
 const MAX_RECONNECT_RETRY_MS = 5_000;
-const MAX_REMOTE_RECONNECT_RETRY_MS = 60_000;
 
 /** Keeps outages gentle on the backend while still recovering promptly. */
 export function getReconnectRetryDelayMs(attempt: number, maxMs = MAX_RECONNECT_RETRY_MS): number {
@@ -355,7 +353,7 @@ function delayMs(ms: number, signal: AbortSignal | undefined): Promise<void> {
 function resolveRpcUrl(rawUrl: string, path: string): string {
   const url = new URL(rawUrl);
   // The endpoint is captured at construction. No mutable window selection is
-  // consulted here, so controller requests can never inherit a remote prefix.
+  // consulted here.
   const prefix = url.pathname.endsWith(WS_FEATURE_PATH)
     ? url.pathname.slice(0, -WS_FEATURE_PATH.length)
     : url.pathname.replace(/\/$/, "");
@@ -396,9 +394,9 @@ function readLocalBackendUncompressedOverride(): boolean {
  * Whether the app's own transport (`new WsTransport()` without an explicit URL) talks
  * to a backend next to it, so permessage-deflate only adds latency. True for the
  * desktop renderer on the backend its main process spawned (`desktopBridge.getWsUrl`,
- * a loopback URL). False for every other route: remote hosts and execution
- * transports (explicit URL), workspace frames (their controller URL comes from the
- * embedding page), remote paths and non-loopback hosts. Loopback alone is not enough —
+ * a loopback URL). False for every other route: execution transports (explicit URL),
+ * workspace frames (their controller URL comes from the embedding page) and
+ * non-loopback hosts. Loopback alone is not enough —
  * an SSH tunnel or a local proxy also looks like 127.0.0.1 — so a browser needs the
  * declared override above. When unsure, keep compression.
  */
@@ -417,7 +415,6 @@ export function shouldDeclineCompressionForLocalBackend(input: {
     return false;
   }
   if (url.protocol !== "ws:" || !LOOPBACK_HOSTNAMES.has(url.hostname)) return false;
-  if (url.pathname.startsWith("/ws/remote/")) return false;
   if (input.desktopWsUrl) return input.desktopWsUrl === input.socketUrl;
   return input.browserOverride;
 }
@@ -439,9 +436,7 @@ export function makeFeatureSocketUrl(
     String(compatibility.negotiatedRevision),
   );
   url.searchParams.set(WS_COMPATIBILITY_QUERY.serverInstanceId, compatibility.serverInstanceId);
-  if (compatibility.remoteAttachmentId)
-    url.searchParams.set("remoteAttachment", compatibility.remoteAttachmentId);
-  else if (options.declineCompression)
+  if (options.declineCompression)
     url.searchParams.set(WS_FEATURE_UNCOMPRESSED_QUERY.name, WS_FEATURE_UNCOMPRESSED_QUERY.value);
   return url.toString();
 }
@@ -459,20 +454,6 @@ export function makeNegotiateHttpUrl(explicitUrl: string | null): string {
   return url.toString();
 }
 
-/** Only allowlisted controller state crosses the remote negotiation boundary. */
-export class RemoteConnectionUnavailableError extends Error {
-  constructor(readonly state: typeof RemoteConnectionUnavailable.Type.state) {
-    super("Remote host negotiation unavailable");
-    this.name = "RemoteConnectionUnavailableError";
-  }
-}
-
-class RemoteNegotiationCooldownError extends Error {
-  constructor(readonly retryAfterMs: number) {
-    super("Remote host is waiting for its retry deadline");
-  }
-}
-
 /** Bounded so a stalled negotiate falls back to bootstrap instead of hanging. */
 const NEGOTIATE_HTTP_TIMEOUT_MS = 5_000;
 
@@ -481,8 +462,7 @@ const NEGOTIATE_HTTP_TIMEOUT_MS = 5_000;
  * WebSocket handshake. Returns null when the server does not expose the
  * endpoint yet (older server) or the request failed transiently, letting the
  * caller fall back to the legacy `/ws/bootstrap` socket. A 426 is a terminal
- * compatibility verdict and is thrown as a typed WsCompatibilityError. A remote
- * 503 can provide the controller's remaining cooldown as delta-seconds.
+ * compatibility verdict and is thrown as a typed WsCompatibilityError.
  */
 export async function negotiateOverHttp(
   explicitUrl: string | null,
@@ -494,8 +474,7 @@ export async function negotiateOverHttp(
   // never runs and the transport wedges; the legacy socket path got that
   // backstop for free from the browser's WS handshake timeout. The caller's
   // lifetime signal is composed in so disposal aborts the request too.
-  const remote = new URL(rawSocketUrl(explicitUrl)).pathname.startsWith("/ws/remote/");
-  const deadline = AbortSignal.timeout(remote ? 60_000 : NEGOTIATE_HTTP_TIMEOUT_MS);
+  const deadline = AbortSignal.timeout(NEGOTIATE_HTTP_TIMEOUT_MS);
   const signal = lifetimeSignal ? AbortSignal.any([lifetimeSignal, deadline]) : deadline;
   let response: Response;
   try {
@@ -509,30 +488,10 @@ export async function negotiateOverHttp(
     if (Option.isSome(issue)) throw issue.value;
     throw new Error("WebSocket negotiation was refused with an unreadable 426 response.");
   }
-  if (remote && response.status === 409) {
-    const body: unknown = await response.json().catch(() => null);
-    const unavailable = Schema.decodeUnknownOption(RemoteConnectionUnavailable)(body);
-    if (Option.isSome(unavailable)) {
-      throw new RemoteConnectionUnavailableError(unavailable.value.state);
-    }
-    void response.body?.cancel().catch(() => undefined);
-    return null;
-  }
   if (!response.ok) {
     // The legacy bootstrap can recover from this status without waiting for an
     // irrelevant (possibly stalled) error body. Release that body immediately.
     void response.body?.cancel().catch(() => undefined);
-    if (remote && response.status === 503) {
-      const retryAfter = response.headers.get("Retry-After");
-      if (retryAfter && /^\d+$/.test(retryAfter)) {
-        const retryAfterMs = Number(retryAfter) * 1_000;
-        if (Number.isSafeInteger(retryAfterMs) && retryAfterMs > 0) {
-          throw new RemoteNegotiationCooldownError(
-            Math.min(retryAfterMs, MAX_REMOTE_RECONNECT_RETRY_MS),
-          );
-        }
-      }
-    }
     return null;
   }
   const body: unknown = await response.json().catch(() => null);
@@ -582,7 +541,7 @@ function makeProtocolLayer(url: string, hooks?: ProtocolLayerHooks) {
         // machinery. Its default protocol pinger replaces an open connection
         // after one missed 5s pong; a blocked server cannot answer that pong.
         // Any inbound frame proves liveness, even if a pong is queued behind
-        // a snapshot. Three minutes of silence bounds half-open remote paths
+        // a snapshot. Three minutes of silence bounds half-open paths
         // without replacing connections during observed 45–60s stalls.
         yield* socket
           .runRaw(
@@ -773,10 +732,6 @@ export function isTerminalCompatibilityFailure(error: unknown): boolean {
       typeof error.code === "string" &&
       TERMINAL_COMPATIBILITY_ERROR_CODES.has(error.code))
   );
-}
-
-function isTerminalConnectionFailure(error: unknown): boolean {
-  return error instanceof RemoteConnectionUnavailableError || isTerminalCompatibilityFailure(error);
 }
 
 /**
@@ -1095,7 +1050,6 @@ export class WsTransport {
   // transport never sends a request the server would reject for capacity.
   private readonly unaryRequestQueue = new RpcRequestQueue<WsRequestClass>(WS_REQUEST_CLASS_LIMITS);
   private readonly explicitUrl: string | null;
-  private readonly analyticsMode: "local" | "remote";
   private readonly listeners = new Map<string, Set<(message: WsPush) => void>>();
   private readonly stateListeners = new Set<(state: WsTransportState) => void>();
   private readonly compatibilityListeners = new Set<(issue: WsCompatibilityError | null) => void>();
@@ -1211,14 +1165,7 @@ export class WsTransport {
   private clientPromise: Promise<RpcClientInstance>;
   private reconnectPromise: Promise<RpcClientInstance> | null = null;
   private reconnectFailures = 0;
-  private remoteRetryNotBefore = 0;
   private readonly backendReady: Promise<void> | null;
-  private remoteRecoveryVersion = 0;
-  private remoteConnectionPause: {
-    readonly error: unknown;
-    readonly resumed: Promise<void>;
-    readonly resume: () => void;
-  } | null = null;
   private readonly streamCleanups = new Map<string, () => void>();
   private readonly streamSettled = new Map<string, Promise<void>>();
   private readonly streamCapacityRetries = new Map<string, number>();
@@ -1273,18 +1220,13 @@ export class WsTransport {
       desktopWsUrl: window.desktopBridge?.getWsUrl?.(),
       browserOverride: readLocalBackendUncompressedOverride(),
     });
-    this.analyticsMode = new URL(this.explicitUrl).pathname.startsWith("/ws/remote/")
-      ? "remote"
-      : "local";
     this.protocolOpenTimeoutMs = options?.protocolOpenTimeoutMs;
     // React immediately when the network comes back or the app/tab returns to
     // the foreground instead of sitting through the rest of a backoff timer.
     const wakeReconnect = () => {
       if (this.disposed || this.isRecoveryTripped()) return;
       if (this.reconnectWakeController && !this.reconnectWakeController.signal.aborted) {
-        // The controller rejects an early dial even when the network is back.
-        if (this.remoteRetryNotBefore > Date.now()) return;
-        if (this.analyticsMode === "local") this.reconnectFailures = 0;
+        this.reconnectFailures = 0;
         this.reconnectWakeController.abort();
       }
     };
@@ -1311,9 +1253,9 @@ export class WsTransport {
         : null;
     this.clientPromise = this.createSession().clientPromise;
     void this.clientPromise.catch((error) => {
-      if (this.disposed || isTerminalConnectionFailure(error)) return;
+      if (this.disposed || isTerminalCompatibilityFailure(error)) return;
       void this.reconnect().catch((reconnectError) => {
-        if (!this.disposed && !isTerminalConnectionFailure(reconnectError)) {
+        if (!this.disposed && !isTerminalCompatibilityFailure(reconnectError)) {
           console.warn("WebSocket reconnect loop stopped unexpectedly", reconnectError);
         }
       });
@@ -1603,7 +1545,7 @@ export class WsTransport {
           { signal },
         );
       } catch (error) {
-        if (isTerminalConnectionFailure(error)) {
+        if (isTerminalCompatibilityFailure(error)) {
           // Refusing a fresh connection cannot settle a command already written
           // to the previous one. Keep its draft/attachment reconciliation owner.
           throw new WsTransportRequestInterruptedError({
@@ -1830,8 +1772,6 @@ export class WsTransport {
   private async negotiateCompatibility(): Promise<WsBootstrapNegotiateResult> {
     const httpResult = await negotiateOverHttp(this.explicitUrl, this.lifetime.signal);
     if (httpResult) return httpResult;
-    if (new URL(this.explicitUrl!).pathname.startsWith("/ws/remote/"))
-      throw new Error("Remote host negotiation unavailable");
     // dispose() may have run while the request was in flight; it captured a
     // null runtime and returned, so building one here would strand it.
     if (this.disposed) {
@@ -1905,10 +1845,9 @@ export class WsTransport {
     this.resolveInitialServerConfigWaiters(null);
     this.resolveInitialServerSettingsWaiters(null);
     const sessionVersion = ++this.sessionVersion;
-    const remoteRecoveryVersion = this.remoteRecoveryVersion;
     // Reconnects reuse the cached negotiation while the server generation is
     // unchanged, so a reconnect costs exactly one WebSocket handshake.
-    const cachedCompatibility = this.compatibility?.remoteAttachmentId ? null : this.compatibility;
+    const cachedCompatibility = this.compatibility;
     const featureSession: FeatureSession = { id: ++this.featureSessionCounter, failed: false };
     const clientPromise = (async () => {
       if (this.backendReady) {
@@ -1961,29 +1900,7 @@ export class WsTransport {
       return client;
     })().catch((error) => {
       if (!this.disposed && this.sessionVersion === sessionVersion) {
-        // A controller retry can verify recovery while an older response is in flight.
-        const controllerRecovered = remoteRecoveryVersion !== this.remoteRecoveryVersion;
-        if (error instanceof RemoteNegotiationCooldownError && !controllerRecovered) {
-          this.remoteRetryNotBefore = Date.now() + error.retryAfterMs;
-        }
-        if (
-          this.analyticsMode === "remote" &&
-          isTerminalConnectionFailure(error) &&
-          controllerRecovered
-        ) {
-          error = new Error("Remote host negotiation unavailable");
-        }
         const compatibilityError = getTerminalCompatibilityError(error);
-        const terminalState =
-          error instanceof RemoteConnectionUnavailableError ? error.state : null;
-        if (this.analyticsMode === "remote" && isTerminalConnectionFailure(error)) {
-          let resume!: () => void;
-          const resumed = new Promise<void>((resolve) => {
-            resume = resolve;
-          });
-          this.remoteConnectionPause = { error, resumed, resume };
-          this.clearRecoveryEscalationTimer();
-        }
         this.setCompatibility(null);
         if (compatibilityError) {
           this.setCompatibilityIssue(compatibilityError);
@@ -1997,48 +1914,7 @@ export class WsTransport {
     return { clientPromise, featureSession };
   }
 
-  /** Resume only after the controller verifies this same host relationship. */
-  resumeRemoteConnection(options?: { readonly automatic?: boolean }): void {
-    if (this.disposed || this.analyticsMode !== "remote" || this.isRecoveryTripped()) return;
-    const pause = this.remoteConnectionPause;
-    // Controller liveness cannot repair this renderer's protocol. In particular,
-    // a 426 before remote prepare can leave an older relationship marked healthy.
-    if (options?.automatic && (!pause || getTerminalCompatibilityError(pause.error))) return;
-    this.remoteRecoveryVersion += 1;
-    this.remoteRetryNotBefore = 0;
-    if (!pause) {
-      // An explicit retry already succeeded on the controller. Wake a delayed
-      // negotiation without interrupting an attempt that is still in flight.
-      this.reconnectFailures = 0;
-      this.reconnectWakeController?.abort();
-      return;
-    }
-    const resume = () => {
-      if (this.disposed || this.remoteConnectionPause !== pause || this.isRecoveryTripped()) return;
-      this.remoteConnectionPause = null;
-      this.reconnectFailures = 0;
-      this.setCompatibilityIssue(null);
-      // A terminal candidate can still be disposing. Start its successor before
-      // releasing bootstrap readers; failed unary work is never replayed.
-      void this.reconnect().catch(() => undefined);
-      pause.resume();
-    };
-    if (this.reconnectPromise) void this.reconnectPromise.then(resume, resume);
-    else resume();
-  }
-
-  /** Bootstrap waits between bounded reads, retaining this frame and its owners. */
-  async waitForRemoteConnectionRecovery(error: unknown): Promise<boolean> {
-    if (this.analyticsMode !== "remote" || !isTerminalConnectionFailure(error)) return false;
-    if (this.disposed) throw new Error("Transport disposed");
-    const pause = this.remoteConnectionPause;
-    if (pause) await awaitWithAbort(pause.resumed, this.lifetime.signal);
-    if (this.disposed) throw new Error("Transport disposed");
-    return true;
-  }
-
   private async getClient(): Promise<RpcClientInstance> {
-    if (this.remoteConnectionPause) throw this.remoteConnectionPause.error;
     if (this.isRecoveryTripped()) throw this.trippedRecoveryError();
     // Once recovery starts, the last fulfilled client belongs to a runtime
     // that reconnect() has detached. New work must join the shared recovery
@@ -2049,7 +1925,7 @@ export class WsTransport {
     } catch (error) {
       if (this.disposed) throw new Error("Transport disposed", { cause: error });
       if (this.isRecoveryTripped()) throw this.trippedRecoveryError();
-      if (isTerminalConnectionFailure(error)) throw error;
+      if (isTerminalCompatibilityFailure(error)) throw error;
       return this.reconnect();
     }
   }
@@ -2191,7 +2067,7 @@ export class WsTransport {
         if (
           this.disposed ||
           this.recovery.phase === "tripped" ||
-          isTerminalConnectionFailure(error)
+          isTerminalCompatibilityFailure(error)
         ) {
           return;
         }
@@ -2281,7 +2157,6 @@ export class WsTransport {
 
   private reconnect(): Promise<RpcClientInstance> {
     if (this.disposed) return Promise.reject(new Error("Transport disposed"));
-    if (this.remoteConnectionPause) return Promise.reject(this.remoteConnectionPause.error);
     if (this.isRecoveryTripped()) return Promise.reject(this.trippedRecoveryError());
     if (this.reconnectPromise) return this.reconnectPromise;
 
@@ -2450,13 +2325,7 @@ export class WsTransport {
       if (this.isRecoveryTripped()) throw this.trippedRecoveryError();
       this.maybeLogRecoveryEscalation();
       this.setState("connecting");
-      const delayMs =
-        this.analyticsMode === "remote"
-          ? Math.max(
-              getReconnectRetryDelayMs(this.reconnectFailures, MAX_REMOTE_RECONNECT_RETRY_MS),
-              this.remoteRetryNotBefore - Date.now(),
-            )
-          : getReconnectRetryDelayMs(this.reconnectFailures);
+      const delayMs = getReconnectRetryDelayMs(this.reconnectFailures);
       this.reconnectFailures += 1;
       this.recovery.candidateFailedSessionId = null;
       const wakeController = new AbortController();
@@ -2513,7 +2382,7 @@ export class WsTransport {
         if (failedResources) await this.closeRuntime(failedResources);
         if (this.disposed) throw new Error("Transport disposed", { cause: error });
         if (this.isRecoveryTripped()) throw this.trippedRecoveryError();
-        if (isTerminalConnectionFailure(error)) throw error;
+        if (isTerminalCompatibilityFailure(error)) throw error;
         // The backend may still be starting. Continue with bounded backoff;
         // the transport lifetime aborts this loop immediately on disposal.
       }
@@ -2695,7 +2564,7 @@ export class WsTransport {
           !this.isRecoveryTripped() &&
           this.sessionVersion === requestedSessionVersion &&
           this.listeners.has(channel) &&
-          !isTerminalConnectionFailure(error)
+          !isTerminalCompatibilityFailure(error)
         ) {
           console.warn("WebSocket RPC channel failed to start", error);
           window.setTimeout(() => this.startChannelStream(channel), 500);

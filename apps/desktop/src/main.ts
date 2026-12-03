@@ -4,7 +4,6 @@ import {
   DESKTOP_UPDATE_IPC_ENV,
   supportsDesktopUpdateControl,
 } from "./desktopUpdateControl";
-import { registerRemoteResourceBroker, REMOTE_RESOURCE_SCHEME } from "./remoteResourceBroker";
 import { t } from "./i18n";
 import { attachAppSubframeNavigationGuard } from "./subframeNavigationGuard";
 import { CuaDriverHost, sweepOrphanedCuaDriversInBackground } from "./cuaDriverHost";
@@ -1232,16 +1231,6 @@ function armInstallWatchdog(): void {
 }
 
 protocol.registerSchemesAsPrivileged([
-  {
-    scheme: REMOTE_RESOURCE_SCHEME,
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      corsEnabled: true,
-      stream: true,
-    },
-  },
   {
     scheme: DESKTOP_SCHEME,
     privileges: {
@@ -4352,9 +4341,6 @@ function backendEnv(): NodeJS.ProcessEnv {
     SYNARA_DESKTOP_SHUTDOWN_TOKEN: DESKTOP_BACKEND_SHUTDOWN_TOKEN,
     // Packaged launches supply their account authority without shell setup.
     ...(accountUrl ? { SYNARA_ACCOUNT_URL: accountUrl } : {}),
-    ...(stableAccountUrl && process.env.SYNARA_REMOTE_CONNECTIONS === undefined
-      ? { SYNARA_REMOTE_CONNECTIONS: "1" }
-      : {}),
     ...(app.isPackaged
       ? {
           SYNARA_CLOUDFLARED_PATH: Path.join(
@@ -5605,13 +5591,6 @@ function registerIpcHandlers(): void {
       : getKeepAwakeController().getState(),
   );
 
-  ipcMain.removeHandler(IPC.keepAwake.setRemoteAccessAllowed);
-  ipcMain.handle(IPC.keepAwake.setRemoteAccessAllowed, async (_event, rawAllowed: unknown) =>
-    typeof rawAllowed === "boolean"
-      ? getKeepAwakeController().setRemoteAccessAllowed(rawAllowed)
-      : getKeepAwakeController().getState(),
-  );
-
   ipcMain.removeHandler(IPC.customTitleBarRelaunch);
   ipcMain.handle(IPC.customTitleBarRelaunch, async () => {
     app.relaunch();
@@ -6503,15 +6482,6 @@ async function bootstrap(browserNetworkGuardReady: Promise<void>): Promise<void>
     keepAwakeController?.dispose();
     keepAwakeController = undefined;
   });
-  const disposeRemoteResources = registerRemoteResourceBroker({
-    trustedRenderer: () =>
-      mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null,
-    trustedOrigin: () =>
-      isDevelopment ? process.env.VITE_DEV_SERVER_URL! : desktopIdentity.entryUrl,
-    backendWsUrl: () =>
-      normalizeDesktopWsUrl(backendWsUrl) ?? resolveDesktopWsUrlFromEnv(process.env),
-  });
-  app.once("will-quit", disposeRemoteResources);
   writeDesktopLogHeader("bootstrap ipc handlers registered");
   // Browser tools from the backend must not navigate before the network guard's proxy is
   // installed or before saved cookies are back. If the guard fails, startup is fatal and

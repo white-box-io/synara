@@ -2,8 +2,7 @@ export * from "./canvasLibrary";
 export * from "./account";
 export * from "./hostAuth";
 export * from "./hostSecrets";
-export * from "./hostSessions";
-export * from "./hostConnection";
+export * from "./remotePairing";
 export * from "./accountUsage";
 export * from "./editorDebug";
 export * from "./auth";
@@ -64,10 +63,6 @@ export * from "./computerAudit";
 export * from "./computerBrowser";
 export * from "./rpc";
 export * from "./claudeCache";
-
-export * from "./remotePairing";
-
-export * from "./remoteResources";
 
 export * from "./remoteAgentGateway";
 export * from "./todo";

@@ -5,12 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 
 import { appHistory } from "../../appNavigation";
-import {
-  addWorkspaceSession,
-  readWorkspaceSessions,
-  removeWorkspaceSession,
-  updateWorkspaceSession,
-} from "../../lib/hosts/workspaceSessions";
+import { addWorkspaceSession, updateWorkspaceSession } from "../../lib/hosts/workspaceSessions";
 import { useStore } from "../../store";
 import type { SidebarThreadSummary } from "../../types";
 import type { WorkLogSynaraThreadCreation } from "../../workLog";
@@ -120,7 +115,6 @@ function connectMini() {
 
 afterEach(async () => {
   await cleanup();
-  for (const session of readWorkspaceSessions()) removeWorkspaceSession(session.host.hostId);
   useStore.setState(useStore.getInitialState(), true);
   vi.restoreAllMocks();
 });

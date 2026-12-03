@@ -165,7 +165,7 @@ export async function deleteComposerImageBlob(key: string): Promise<void> {
 /** Copies one legacy blob at a time, retaining the original database. A crash
  * retries missing records only; an already edited scoped draft wins. */
 export async function migrateLocalComposerImageBlobs(): Promise<void> {
-  if (readExecutionContext()?.remote !== null || typeof indexedDB === "undefined") return;
+  if (!readExecutionContext() || typeof indexedDB === "undefined") return;
   if (!claimLegacyExecutionStorage(localStorage)) return;
   const marker = executionKey("composer-image-migration:v1");
   if (localStorage.getItem(marker)) return;

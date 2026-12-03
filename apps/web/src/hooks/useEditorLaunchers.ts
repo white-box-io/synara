@@ -7,7 +7,6 @@
 // Layer: Chat editor action hook
 
 import type { EditorId, ResolvedKeybindingsConfig } from "@synara/contracts";
-import { REMOTE_NATIVE_UNAVAILABLE } from "@synara/shared/remoteCapabilities";
 
 import { toastManager } from "../components/ui/toast";
 import {
@@ -17,7 +16,6 @@ import {
 } from "../editorMetadata";
 import { usePreferredEditor } from "../editorPreferences";
 import { shortcutLabelForCommand } from "../keybindings";
-import { readExecutionContext } from "../lib/hosts/executionContext";
 import { readNativeApi } from "../nativeApi";
 
 export interface EditorLaunchers {
@@ -54,10 +52,8 @@ export function useEditorLaunchers({
   // selections are one-shot opens that must not overwrite the persisted preference.
   const effectivePreferred = defaultEditor ?? preferredEditor;
   const installedOptions = resolveAvailableEditorOptions(navigator.platform, availableEditors);
-  const remote = Boolean(readExecutionContext()?.remote);
-  const options = remote
-    ? []
-    : defaultEditor && !installedOptions.some(({ value }) => value === defaultEditor)
+  const options =
+    defaultEditor && !installedOptions.some(({ value }) => value === defaultEditor)
       ? [resolveEditorOption(defaultEditor, navigator.platform), ...installedOptions]
       : installedOptions;
   const primaryOption = options.find(({ value }) => value === effectivePreferred) ?? null;
@@ -67,14 +63,6 @@ export function useEditorLaunchers({
   };
 
   const openInEditor = (editorId: EditorId | null) => {
-    if (remote) {
-      toastManager.add({
-        type: "error",
-        title: "Could not open editor",
-        description: REMOTE_NATIVE_UNAVAILABLE,
-      });
-      return;
-    }
     const api = readNativeApi();
     if (!api || !openInTarget) return;
     const editor = editorId ?? effectivePreferred;

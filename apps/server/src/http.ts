@@ -79,8 +79,6 @@ import { threadArchiveChunks, threadArchiveFileName } from "./orchestration/expo
 import type { ServerReadiness } from "./server/readiness";
 import { ServerSettingsService } from "./serverSettings";
 import { isLoopbackHost } from "./startupAccess";
-import { decideWithBillingPolicy, isTrustedLocalServerToken } from "./auth/remoteAccess";
-import { RemoteSessionRegistryService } from "./remoteSessions/sessionRegistry";
 import {
   attachmentPrincipalForSession,
   LOCAL_LOOPBACK_ATTACHMENT_PRINCIPAL,
@@ -416,10 +414,7 @@ function trustedMutationCorsHeaders(input: {
 export function isLegacyTokenAuthorized(input: {
   readonly config: ServerConfigShape;
   readonly url: URL;
-  readonly remoteBillingEnforced?: boolean;
 }): boolean {
-  if (input.remoteBillingEnforced)
-    return isTrustedLocalServerToken(input.config, input.url.searchParams.get("token"));
   if (!isLoopbackHost(input.config.host) || input.config.publicUrl) {
     return false;
   }
@@ -427,14 +422,8 @@ export function isLegacyTokenAuthorized(input: {
   return !input.config.authToken || legacyToken === input.config.authToken;
 }
 
-/** The live registry is mandatory: default-off compatibility is a policy, not missing DI. */
 const isLocalHttpRequest = (config: ServerConfigShape, url: URL) =>
-  Effect.gen(function* () {
-    const remoteSessions = yield* RemoteSessionRegistryService;
-    return yield* decideWithBillingPolicy(remoteSessions, (remoteBillingEnforced) =>
-      isLegacyTokenAuthorized({ config, url, remoteBillingEnforced }),
-    );
-  });
+  Effect.succeed(isLegacyTokenAuthorized({ config, url }));
 
 function encodeCookie(input: {
   readonly name: string;
@@ -1070,13 +1059,7 @@ const binaryUploadEffectHandler = Effect.gen(function* () {
   if (request.method !== "POST") {
     return HttpServerResponse.text("Method Not Allowed", { status: 405, headers: corsHeaders });
   }
-  const localMutation = yield* decideWithBillingPolicy(
-    yield* RemoteSessionRegistryService,
-    (remoteBillingEnforced) =>
-      (remoteBillingEnforced && isTrustedLocalServerToken(config, url.searchParams.get("token"))) ||
-      (!request.headers.authorization &&
-        isLegacyTokenAuthorized({ config, url, remoteBillingEnforced })),
-  );
+  const localMutation = !request.headers.authorization && isLegacyTokenAuthorized({ config, url });
   const mutationSession = localMutation ? null : yield* requireAuthenticatedMutationRequest;
   const attachmentPrincipal =
     mutationSession === null

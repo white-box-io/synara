@@ -1,16 +1,5 @@
-import { requestLocalRemoteAccess, saveRemoteInvitation } from "./remotePairing/cli";
-import { accountApiIssuer, accountStateDirectory, readAccountFile } from "./accountAuth";
-import { startRemoteBillingPolicy } from "./remoteBillingPolicy";
-import { DEFAULT_ACCOUNT_URL, resolveConfiguredAccountUrl } from "@synara/shared/account";
-import { HostConnectionRegistryService } from "./hostConnections/registry";
-import { observeControllerAccount } from "./hostConnections/accountObserver";
-import { RemoteDeviceTrustRepository } from "./persistence/Services/RemoteDeviceTrust";
-import { AuthControlPlane } from "./auth/Services/AuthControlPlane";
-import {
-  accountLiveActivityEnabled,
-  accountProfileSyncUnavailableReason,
-  remoteConnectionsUnavailableReason,
-} from "./remoteFeaturePolicy";
+import { accountStateDirectory } from "./accountAuth";
+import { accountProfileSyncUnavailableReason } from "./remoteFeaturePolicy";
 /**
  * CliConfig - CLI/runtime bootstrap service definitions.
  *
@@ -67,7 +56,6 @@ import { LATEST_MIGRATION_ID } from "./persistence/Migrations";
 import { fixPath, resolveBaseDir } from "./os-jank";
 import { Open } from "./open";
 import { ServerAuth } from "./auth/Services/ServerAuth";
-import { SessionCredentialService } from "./auth/Services/SessionCredentialService";
 import * as SqlitePersistence from "./persistence/Layers/Sqlite";
 import { ProviderRuntimeEventRepositoryLive } from "./persistence/Layers/ProviderRuntimeEvents";
 import { makeServerApplicationLayers } from "./serverLayers";
@@ -85,11 +73,6 @@ import { Server } from "./effectServer";
 import { ServerLoggerLive } from "./serverLogger";
 import { ServerSettingsService, withoutNewThreadDefaultsOnlyChanges } from "./serverSettings";
 import { formatHostForUrl, isLoopbackHost, isWildcardHost } from "./startupAccess";
-import { startHostConnectivity } from "./hostConnectivity";
-import { remoteTlsIdentityPath } from "./remoteTransport/certificates";
-import { registerRemoteAccessGrantedWake } from "./hostConnectivitySignals";
-import { superviseHostConnectivity } from "./hostConnectivitySupervisor";
-import { RemoteSessionRegistryService } from "./remoteSessions/sessionRegistry";
 import { OrchestrationEngineService } from "./orchestration/Services/OrchestrationEngine";
 import { startThreadRetentionJob } from "./threadRetention";
 import {
@@ -114,7 +97,6 @@ import {
   isAccountUsageRelevantEventType,
 } from "./accountUsageReporter";
 import { registerAccountUsageReporterNudge } from "./accountUsageReporterRegistry";
-import { createAccountLiveActivityReporter } from "./accountLiveActivityReporter";
 import { createAccountInboxReporter } from "./accountInboxReporter";
 import { RecapStatsQuery } from "./recapStats";
 import { canvasTurnEndedThread, endCanvasAgentTurn } from "./agentGateway/canvasLibraryTools";
@@ -230,9 +212,6 @@ const CliEnvConfig = Config.all({
   ),
   allowInsecureRemote: optionalBooleanEnvironmentConfig("SYNARA_ALLOW_INSECURE_REMOTE"),
   noBrowser: optionalBooleanEnvironmentConfig("SYNARA_NO_BROWSER"),
-  remoteBillingPolicyRequired: optionalBooleanEnvironmentConfig(
-    "SYNARA_REMOTE_BILLING_POLICY_REQUIRED",
-  ),
   authToken: Config.string("SYNARA_AUTH_TOKEN").pipe(
     Config.option,
     Config.map(Option.getOrUndefined),
@@ -426,7 +405,6 @@ const ServerConfigLive = (input: CliInput) =>
         sshForwardPort,
         allowInsecureRemote,
         noBrowser,
-        remoteBillingPolicyRequired: env.remoteBillingPolicyRequired ?? false,
         authToken,
         desktopShutdownToken,
         migrationDivergenceConsent,
@@ -484,42 +462,10 @@ const makeServerProgram = (input: CliInput) =>
     const { start, stopSignal } = yield* Server;
     const openDeps = yield* Open;
     const serverAuth = yield* ServerAuth;
-    const localSessions = yield* SessionCredentialService;
     const serverSettings = yield* ServerSettingsService;
-    const remoteSessions = yield* RemoteSessionRegistryService;
-    const remoteTrust = yield* RemoteDeviceTrustRepository;
-    const authControlPlane = yield* AuthControlPlane;
     yield* cliConfig.fixPath;
 
     const config = yield* ServerConfig;
-    // Restore policy before opening HTTP; a restart never turns a known paid policy off.
-    const storedAccount = yield* Effect.promise(() =>
-      readAccountFile(accountStateDirectory(config.baseDir, config.devUrl)),
-    );
-    const billingAuthority =
-      resolveConfiguredAccountUrl({ env: process.env }) ?? DEFAULT_ACCOUNT_URL;
-    remoteSessions.setRemoteBillingEnforced(
-      storedAccount?.remoteBillingPolicy?.apiIssuer === accountApiIssuer(billingAuthority) &&
-        storedAccount.remoteBillingPolicy.enforced === true,
-    );
-    if (
-      config.remoteBillingPolicyRequired === true ||
-      !remoteConnectionsUnavailableReason(config.stateDir)
-    ) {
-      // Restore deployment policy before serving. The bounded public refresh runs asynchronously.
-      const policy = yield* Effect.promise(() =>
-        startRemoteBillingPolicy({
-          stateDir: accountStateDirectory(config.baseDir, config.devUrl),
-          accountUrl: billingAuthority,
-          required: config.remoteBillingPolicyRequired === true,
-          remoteSessions,
-          // Without an auth token, a loopback server lets each local request in
-          // only while the policy is off (isLegacyTokenAuthorized), so it keeps polling.
-          pollWhileIdle: !config.authToken && isLoopbackHost(config.host) && !config.publicUrl,
-        }),
-      );
-      yield* Effect.addFinalizer(() => Effect.promise(() => policy.stop()));
-    }
     // Synara Pro (the design canvas): restore the last confirmation for the signed-in account
     // from disk before serving it, then re-check the subscription in the background.
     const proEntitlement = createProEntitlementMonitor({
@@ -560,53 +506,6 @@ const makeServerProgram = (input: CliInput) =>
     }
 
     yield* start;
-    // Follows the credentials file for the server's lifetime: signing in and
-    // linking this machine starts managed remote connectivity, and unlinking
-    // stops it, with no restart in between.
-    if (!remoteConnectionsUnavailableReason(config.stateDir)) {
-      const outboundConnections = yield* HostConnectionRegistryService;
-      const stopAccountObserver = observeControllerAccount(
-        outboundConnections,
-        accountStateDirectory(config.baseDir, config.devUrl),
-      );
-      yield* Effect.addFinalizer(() => Effect.sync(stopAccountObserver));
-      const hostConnectivity = yield* Effect.tryPromise(() =>
-        superviseHostConnectivity({
-          baseDir: accountStateDirectory(config.baseDir, config.devUrl),
-          tlsIdentityPath: remoteTlsIdentityPath(config.secretsDir),
-          start: () =>
-            startHostConnectivity({
-              config,
-              listeningPort: config.port,
-              localSessions,
-              remoteSessions,
-              remoteTrust,
-              authControlPlane,
-            }),
-          log: (message, detail) => console.warn(`[synara] ${message}`, detail ?? ""),
-        }),
-      ).pipe(
-        Effect.catch((cause) =>
-          Effect.logWarning("Host connectivity supervisor did not start.", {
-            cause: String(cause),
-          }).pipe(
-            Effect.as({
-              reconcile: () => Promise.resolve(),
-              wakeAfterRefusal: () => {},
-              stop: async () => {},
-            }),
-          ),
-        ),
-      );
-      // A billing read showing remote access granted lets a refused host retry its start.
-      registerRemoteAccessGrantedWake(hostConnectivity.wakeAfterRefusal);
-      yield* Effect.addFinalizer(() =>
-        Effect.promise(() => {
-          registerRemoteAccessGrantedWake(undefined);
-          return hostConnectivity.stop();
-        }),
-      );
-    }
 
     const localUrl = `http://localhost:${config.port}`;
     const bindUrl =
@@ -650,24 +549,6 @@ const makeServerProgram = (input: CliInput) =>
         ...(config.devUrl ? { devUrl: config.devUrl } : {}),
       });
       yield* Effect.addFinalizer(() => Effect.sync(() => inboxReporter.stop()));
-    }
-    if (accountLiveActivityEnabled(config.stateDir)) {
-      const activityReporter = createAccountLiveActivityReporter({
-        sql: yield* SqlClient.SqlClient,
-        baseDir: config.baseDir,
-        stateDir: config.stateDir,
-        hostIdentityPath: config.hostIdentityPath,
-        completionPreviewTrust: {
-          remoteTrust,
-          tlsIdentityPath: remoteTlsIdentityPath(config.secretsDir),
-        },
-        remoteSessions: {
-          open: () => remoteSessions.size > 0,
-          onOpened: (listener) => remoteSessions.onRemoteConnectionOpened(listener),
-        },
-        ...(config.devUrl ? { devUrl: config.devUrl } : {}),
-      });
-      yield* Effect.addFinalizer(() => Effect.sync(() => activityReporter.stop()));
     }
     // Event-driven account usage sync: every committed usage-relevant domain
     // event nudges the reporter, which debounces, recomputes recent per-minute
@@ -1099,104 +980,9 @@ const statusCommand = Command.make("status", { accountUrl: accountUrlFlag }, ({ 
   Command.withDescription("Show the signed-in account, this host, and every registered host."),
 );
 
-const remoteListCommand = Command.make("list", {}, () =>
-  Effect.gen(function* () {
-    const parent = yield* baseServerCommand;
-    const result = yield* Effect.tryPromise({
-      try: () =>
-        requestLocalRemoteAccess(
-          resolveExternalMcpBaseDir(Option.getOrUndefined(parent.synaraHome)),
-          { operation: "list" },
-        ),
-      catch: (cause) =>
-        new StartupError({ message: "Could not read remote trust on this host.", cause }),
-    });
-    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-  }),
-);
-const remoteInviteCommand = Command.make(
-  "invite",
-  {
-    output: Flag.string("output").pipe(
-      Flag.withDescription("New private invitation file; transfer it through a trusted channel."),
-    ),
-  },
-  ({ output }) =>
-    Effect.gen(function* () {
-      const parent = yield* baseServerCommand;
-      yield* Effect.tryPromise({
-        try: async () => {
-          const result = await requestLocalRemoteAccess(
-            resolveExternalMcpBaseDir(Option.getOrUndefined(parent.synaraHome)),
-            { operation: "create-invitation" },
-          );
-          await saveRemoteInvitation(output, result);
-        },
-        catch: (cause) =>
-          new StartupError({ message: "Could not save the remote invitation.", cause }),
-      });
-      process.stdout.write(
-        "Invitation saved privately. It expires in ten minutes. Confirm the requesting device's exact JKT on this host.\n",
-      );
-    }),
-);
-const remoteApproveCommand = Command.make(
-  "approve",
-  { inviteId: Flag.string("invite-id"), deviceJkt: Flag.string("device-jkt") },
-  ({ inviteId, deviceJkt }) =>
-    Effect.gen(function* () {
-      const parent = yield* baseServerCommand;
-      yield* Effect.tryPromise({
-        try: () =>
-          requestLocalRemoteAccess(
-            resolveExternalMcpBaseDir(Option.getOrUndefined(parent.synaraHome)),
-            { operation: "approve", inviteId, deviceJkt },
-          ),
-        catch: (cause) =>
-          new StartupError({ message: "Could not approve that invitation and device JKT.", cause }),
-      });
-      process.stdout.write("Device approved on this host.\n");
-    }),
-);
-const remoteRejectCommand = Command.make(
-  "reject",
-  { inviteId: Flag.string("invite-id") },
-  ({ inviteId }) =>
-    Effect.gen(function* () {
-      const parent = yield* baseServerCommand;
-      yield* Effect.tryPromise({
-        try: () =>
-          requestLocalRemoteAccess(
-            resolveExternalMcpBaseDir(Option.getOrUndefined(parent.synaraHome)),
-            { operation: "cancel-invitation", inviteId },
-          ),
-        catch: (cause) =>
-          new StartupError({ message: "Could not cancel the remote invitation.", cause }),
-      });
-      process.stdout.write("Invitation cancelled.\n");
-    }),
-);
-const remoteCommand = Command.make("remote").pipe(
-  Command.withDescription(
-    "Manage owner-approved remote access on this computer (qualified Node 24 builds only).",
-  ),
-  Command.withSubcommands([
-    remoteListCommand,
-    remoteInviteCommand,
-    remoteApproveCommand,
-    remoteRejectCommand,
-  ]),
-);
-
 const serverCommand = baseServerCommand.pipe(
   Command.withHandler((input) => makeServerProgram(input)),
-  Command.withSubcommands([
-    serverToolsCommand,
-    mcpCommand,
-    authCommand,
-    statusCommand,
-    remoteCommand,
-  ]),
+  Command.withSubcommands([serverToolsCommand, mcpCommand, authCommand, statusCommand]),
 );
 
 export const synaraCli = serverCommand;

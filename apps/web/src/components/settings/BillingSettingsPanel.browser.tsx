@@ -182,11 +182,6 @@ describe("Synara Alto settings", () => {
     await expect.poll(() => fixture.open.mock.calls.length).toBe(1);
     expect(fixture.portal).toHaveBeenCalledOnce();
     expect(fixture.open).toHaveBeenCalledWith("https://polar.sh/purchases/subscriptions");
-    await page.getByRole("button", { name: "Connections", exact: true }).click();
-    expect(fixture.navigate).toHaveBeenCalledWith({
-      to: "/settings",
-      search: { section: "connections" },
-    });
   });
 
   it("tells a subscriber who cancelled when Alto ends", async () => {

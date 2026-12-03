@@ -48,7 +48,6 @@ import { AppSnapWelcomeDialog } from "../components/AppSnapWelcomeDialog";
 import { BetaWelcomeDialog } from "../components/BetaWelcomeDialog";
 import { useOnboarding } from "../onboarding/useOnboarding";
 import { ProjectImportAnnouncementDialog } from "../projectImport/ProjectImportAnnouncementDialog";
-import { ConnectionLaunchAnnouncements } from "../components/hosts/IosBetaAnnouncement";
 import { useProjectImportDialogStore } from "../projectImport/projectImportDialogStore";
 import { FeatureTourDialog } from "../components/FeatureTourDialog";
 import { SafariAccessOnboarding } from "../components/SafariAccessOnboarding";
@@ -61,7 +60,6 @@ import {
   isSessionOrLatestTurnStartingOrRunning,
 } from "../session-logic";
 import { GlobalAccountDialogs } from "../components/account/GlobalAccountDialogs";
-import { HostDiscoverabilityPrompt } from "../components/hosts/HostDiscoverabilityPrompt";
 const FeedbackDialog = lazy(() =>
   import("../components/FeedbackDialog").then((module) => ({
     default: module.FeedbackDialog,
@@ -409,9 +407,6 @@ function RootRouteView() {
           <BrowserVaultDialog />
           <GlobalFeedbackDialog />
           <GlobalAccountDialogs />
-          {/* Mounted globally because the host it asks about registers itself
-              at sign-in, wherever the user happens to be in the app. */}
-          {!readWorkspaceFrame() && <HostDiscoverabilityPrompt />}
           {!readWorkspaceFrame() && <GlobalWhatsNewSurface />}
           <TaskCompletionNotifications />
           {/* Subscribes only while the host serves the canvas (Synara Pro). */}
@@ -431,7 +426,6 @@ function RootRouteView() {
               </SafariAccessOnboarding>
               <GlobalOnboardingDialog />
               <ProjectImportAnnouncementDialog />
-              <ConnectionLaunchAnnouncements />
             </>
           )}
           <GlobalProjectImportDialog />

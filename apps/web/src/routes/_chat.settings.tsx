@@ -20,14 +20,12 @@ import {
   CHAT_CONTENT_CARD_CLASS_NAME,
   CHAT_MAIN_VIEWPORT_SHELL_CLASS_NAME,
 } from "../components/chat/composerPickerStyles";
-import { SettingsComputerPicker } from "../components/hosts/ComputerPicker";
 import {
   AdvancedSettingsPanel,
   KeybindingsFileSettingsSection,
 } from "../components/settings/AdvancedSettingsPanel";
 import { AccountsSettingsPanel } from "../components/settings/accounts/AccountsSettingsPanel";
 import { ComputerSettingsPanel } from "../components/settings/ComputerSettingsPanel";
-import { ConnectionsSettingsPanel } from "../components/settings/ConnectionsSettingsPanel";
 import {
   ArchivedSettingsPanel,
   WorktreesSettingsPanel,
@@ -61,7 +59,6 @@ import { useDesktopTopBarTrafficLightGutterClassName } from "../hooks/useDesktop
 import { useSettingsRestoreDefaults } from "../hooks/useSettingsRestoreDefaults";
 import { useTranslation } from "../i18n";
 import { ACCOUNT_BILLING_ENABLED } from "../lib/accountBillingFlag";
-import { useSettingsComputerRoute } from "../lib/hosts/settingsComputer";
 import { readWorkspaceFrame } from "../lib/hosts/workspaceFrame";
 import { ResetIcon } from "../lib/icons";
 import { cn } from "../lib/utils";
@@ -76,9 +73,7 @@ import { SETTINGS_PAGE_BACKGROUND_CLASS_NAME } from "../settingsPanelStyles";
 // ── Route screen ───────────────────────────────────────────────────────────
 
 function SettingsRoute() {
-  const search = useSearch({ strict: false }) as Record<string, unknown>;
-  const redirecting = useSettingsComputerRoute(normalizeSettingsSection(search.section), search);
-  return redirecting ? null : <SettingsRouteView />;
+  return <SettingsRouteView />;
 }
 
 function SettingsRouteView() {
@@ -246,7 +241,6 @@ function SettingsRouteView() {
                     : "max-w-2xl",
               )}
             >
-              <SettingsComputerPicker section={activeSection} />
               {activeSection !== "profile" ? (
                 <div className="mb-8 flex items-start justify-between gap-4">
                   <div className="min-w-0">
@@ -334,10 +328,6 @@ function SettingsRouteView() {
                 />
                 <McpConnectorsSettingsPanel active={activeSection === "connectors"} />
                 <ExternalMcpSettingsPanel active={activeSection === "integrations"} />
-                <ConnectionsSettingsPanel
-                  active={activeSection === "connections"}
-                  billingEnabled={billingEnabled}
-                />
                 <AdvancedSettingsPanel
                   active={activeSection === "advanced"}
                   resetEpoch={resetEpoch}

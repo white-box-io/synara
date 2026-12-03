@@ -17,10 +17,6 @@ import { HttpRouter } from "effect/unstable/http";
 import { describe, expect, it, vi } from "vitest";
 
 import { AuthError, ServerAuth, type ServerAuthShape } from "./auth/Services/ServerAuth";
-import {
-  RemoteSessionRegistry,
-  RemoteSessionRegistryService,
-} from "./remoteSessions/sessionRegistry";
 import { ProjectId } from "@synara/contracts";
 import {
   SessionCredentialService,
@@ -131,7 +127,6 @@ async function withAuthEffectServer(
     | typeof authEffectRouteLayer
     | typeof binaryUploadEffectRouteLayer = authEffectRouteLayer,
   overrides?: {
-    readonly remoteSessions?: RemoteSessionRegistry;
     readonly providerAdapterRegistry?: ProviderAdapterRegistryShape;
     readonly serverSettingsLayer?: Layer.Layer<ServerSettingsService, unknown>;
     readonly projectAgentRepository?: ProjectAgentRepositoryShape;
@@ -146,10 +141,6 @@ async function withAuthEffectServer(
         Layer.mergeAll(
           Layer.succeed(ServerConfig, config),
           Layer.succeed(ServerAuth, serverAuth),
-          Layer.succeed(
-            RemoteSessionRegistryService,
-            overrides?.remoteSessions ?? new RemoteSessionRegistry(),
-          ),
           Layer.succeed(SessionCredentialService, makeSessionCredentialService()),
           Layer.succeed(
             ProviderAdapterRegistry,
@@ -240,11 +231,8 @@ function mutationRequest(input: {
 }
 
 describe("authEffectRouteLayer", () => {
-  it.each([false, true])(
-    "preserves positive local upload-token precedence only when paid policy is enabled: %s",
-    async (enforced) => {
-      const remoteSessions = new RemoteSessionRegistry();
-      remoteSessions.setRemoteBillingEnforced(enforced);
+  it("authenticates upload requests even when a startup token is present", async () => {
+    {
       const authenticateHttpRequest = vi.fn(() =>
         Effect.fail(new AuthError({ message: "Remote authorization unavailable.", status: 503 })),
       );
@@ -264,19 +252,16 @@ describe("authEffectRouteLayer", () => {
               headers: { Authorization: "Bearer stale-renderer-session" },
             },
           );
-          expect(response.status).toBe(enforced ? 400 : 503);
+          expect(response.status).toBe(503);
           expect(await response.json()).toEqual({
-            error: enforced
-              ? "Attachment upload metadata is invalid."
-              : "Remote authorization unavailable.",
+            error: "Remote authorization unavailable.",
           });
-          expect(authenticateHttpRequest).toHaveBeenCalledTimes(enforced ? 0 : 1);
+          expect(authenticateHttpRequest).toHaveBeenCalledTimes(1);
         },
         binaryUploadEffectRouteLayer,
-        { remoteSessions },
       );
-    },
-  );
+    }
+  });
 
   it("rejects declared and chunked oversized bootstrap JSON before auth exchange", async () => {
     const sideEffects = { count: 0 };

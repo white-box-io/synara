@@ -84,8 +84,6 @@ describe("onboarding steps", () => {
     });
     expect(nextOnboardingStep(signedOut, "account")).toBe("ready");
     expect(previousOnboardingStep(signedOut, "ready")).toBe("hello");
-    expect(nextOnboardingStep(signedOut, "pair")).toBe("ready");
-    expect(previousOnboardingStep(signedOut, "pair")).toBe("hello");
   });
 
   it("places the import step after the agents while a Codex or Claude Code scan can still find work", () => {

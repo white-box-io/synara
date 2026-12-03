@@ -47,7 +47,6 @@ import {
 } from "./hostIdentity";
 import { decodeJwtClaims } from "./jwtClaims";
 import { isLoopbackHost, isWildcardHost } from "./startupAccess";
-import { resolveTailscaleEndpoint } from "./tailscaleEndpoint";
 import serverPackageJson from "../package.json" with { type: "json" };
 
 // Re-exported so CLI wiring keeps naming the variable through the module that
@@ -443,10 +442,6 @@ export async function resolveLanEndpoints(
   const endpoints: AccountHostEndpoint[] = [];
   if (host && !isWildcardHost(host) && !isLoopbackHost(host) && typeof state.origin === "string") {
     endpoints.push({ url: state.origin, transport: "lan" });
-  }
-  if (typeof state.port === "number" && Number.isInteger(state.port)) {
-    const tailscale = await resolveTailscaleEndpoint(state.port);
-    if (tailscale) endpoints.push(tailscale);
   }
   return endpoints;
 }

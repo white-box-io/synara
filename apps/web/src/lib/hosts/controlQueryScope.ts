@@ -15,14 +15,8 @@ export function adoptControlAccountScope(status: AccountStatus): void {
 }
 export function windowQueryNamespace(key: readonly unknown[]): readonly unknown[] {
   const context = readExecutionContext();
-  if (key[0] === "account" || key[0] === "remoteHosts") {
+  if (key[0] === "account") {
     return ["control", context?.controller.environmentId ?? "legacy", ...key];
   }
-  const remote = context?.remote;
-  return [
-    "execution",
-    remote ? [remote.accountAuthority, remote.userId, remote.organizationId] : "local",
-    context?.execution.environmentId ?? "legacy",
-    ...key,
-  ];
+  return ["execution", "local", context?.execution.environmentId ?? "legacy", ...key];
 }

@@ -18,7 +18,7 @@ const descriptor = {
   serverVersion: "1",
   capabilities: { repositoryIdentity: true },
 };
-initializeExecutionContext({ controller: descriptor, execution: descriptor, remote: null });
+initializeExecutionContext({ controller: descriptor, execution: descriptor });
 async function database(name: string) {
   return openIndexedDbDatabase({
     name,

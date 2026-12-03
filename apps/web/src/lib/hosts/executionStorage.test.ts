@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EnvironmentId, ProjectId, ThreadId, type RemoteExecutionScope } from "@synara/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@synara/contracts";
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -18,11 +18,7 @@ function memoryStorage(): Storage {
     clear: () => data.clear(),
   };
 }
-async function windowStorage(
-  storage: Storage,
-  environmentId: string,
-  remote: RemoteExecutionScope | null = null,
-) {
+async function windowStorage(storage: Storage, environmentId: string) {
   vi.resetModules();
   const { initializeExecutionContext } = await import("./executionContext");
   const descriptor = {
@@ -32,7 +28,7 @@ async function windowStorage(
     serverVersion: "1",
     capabilities: { repositoryIdentity: true },
   };
-  initializeExecutionContext({ controller: descriptor, execution: descriptor, remote });
+  initializeExecutionContext({ controller: descriptor, execution: descriptor });
   return (await import("./executionStorage")).createExecutionStorage(storage);
 }
 afterEach(() => vi.resetModules());
@@ -80,68 +76,4 @@ describe("execution persistence", () => {
     expect(disk.getItem("draft")).toBe("legacy-local");
     expect((await windowStorage(disk, "different-local")).getItem("draft")).toBeNull();
   });
-  it("separates identical thread keys by host and account, including scoped cleanup", async () => {
-    const disk = memoryStorage();
-    const local = await windowStorage(disk, "controller");
-    local.setItem("thread-same", "local draft");
-    const a: RemoteExecutionScope = {
-      environmentId: "mini",
-      accountAuthority: "https://account.test",
-      userId: "a",
-      organizationId: "org",
-      channel: "beta",
-    };
-    const remoteA = await windowStorage(disk, "mini", a);
-    expect(remoteA.getItem("thread-same")).toBeNull();
-    remoteA.setItem("thread-same", "private A");
-    const remoteB = await windowStorage(disk, "mini", { ...a, userId: "b" });
-    expect(remoteB.getItem("thread-same")).toBeNull();
-    remoteB.setItem("thread-same", "private B");
-    remoteB.clear();
-    expect((await windowStorage(disk, "mini", a)).getItem("thread-same")).toBe("private A");
-    expect((await windowStorage(disk, "controller")).getItem("thread-same")).toBe("local draft");
-  });
-});
-
-it("exports recovered remote drafts from the local view only for their verified account", async () => {
-  const disk = memoryStorage();
-  const remote: RemoteExecutionScope = {
-    environmentId: "mini",
-    accountAuthority: "https://account.test",
-    userId: "a",
-    organizationId: "org",
-    channel: "beta",
-  };
-  (await windowStorage(disk, "mini", remote)).setItem(
-    "editor-recovery:draft-a",
-    JSON.stringify([{ relativePath: "same.ts", text: "private A" }]),
-  );
-  (await windowStorage(disk, "mini", { ...remote, userId: "b" })).setItem(
-    "editor-recovery:draft-b",
-    JSON.stringify([{ relativePath: "same.ts", text: "private B" }]),
-  );
-  await windowStorage(disk, "controller");
-  vi.stubGlobal("localStorage", disk);
-  try {
-    const { adoptControlAccountScope } = await import("./controlQueryScope");
-    const { readRecoverableEditorDrafts } = await import("./editorRecovery");
-    const status = (id: string) =>
-      ({
-        state: "signed-in",
-        accountAuthority: remote.accountAuthority,
-        me: { id, organization: { id: "org" } },
-      }) as Parameters<typeof adoptControlAccountScope>[0];
-    adoptControlAccountScope(status("a"));
-    expect(JSON.stringify(readRecoverableEditorDrafts())).toContain("private A");
-    expect(JSON.stringify(readRecoverableEditorDrafts())).not.toContain("private B");
-    adoptControlAccountScope(status("b"));
-    expect(JSON.stringify(readRecoverableEditorDrafts())).not.toContain("private A");
-    expect(JSON.stringify(readRecoverableEditorDrafts())).toContain("private B");
-    adoptControlAccountScope({ state: "signed-out" } as Parameters<
-      typeof adoptControlAccountScope
-    >[0]);
-    expect(readRecoverableEditorDrafts()).toEqual([]);
-  } finally {
-    vi.unstubAllGlobals();
-  }
 });

@@ -85,7 +85,7 @@ export function useLocalImagePreview(input: {
     intrinsicProps,
     onLoad: onImageLoad,
     onError: onImageError,
-  } = useExecutionImageSource(previewUrl, true, JSON.stringify([src, cwd, input.resourceUrl]));
+  } = useExecutionImageSource(previewUrl);
   const errorNotifiedFor = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (imageError) {

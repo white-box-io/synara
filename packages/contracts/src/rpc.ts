@@ -42,8 +42,6 @@ import {
   ListSavedInboxRecapsResponse,
   SavedInboxRecapIdInput,
 } from "./inboxRecaps";
-import { RemoteAgentCall, RemoteAgentResult } from "./remoteAgentGateway";
-import { RemoteAccessInput, RemoteAccessResult } from "./remotePairing";
 import {
   EditorDebugStartInput,
   EditorDebugStartResult,
@@ -72,7 +70,6 @@ import {
   AccountUpdateProfileInput,
   AccountUploadAvatarInput,
 } from "./account";
-import { GrantResponse, ListDevicesResponse } from "./hostAuth";
 import { AccountUsageSummaryInput, UsageSummary } from "./accountUsage";
 import {
   AccountBillingCheckoutRequest,
@@ -465,21 +462,7 @@ import {
   StatsGetUsageAnalyticsInput,
   StatsGetUsageAnalyticsResult,
 } from "./stats";
-import {
-  HostsEnrollmentResult,
-  HostsHostInput,
-  HostsRevokeDeviceInput,
-  HostsUpdateInput,
-  WS_METHODS,
-} from "./ws";
-import { LinkDeviceApproveRequest } from "./hostAuth";
-import { EndHostSessionInput, ListHostSessionsResponse } from "./hostSessions";
-import {
-  HostConnection,
-  HostsConnectInput,
-  HostsDisconnectInput,
-  ListHostConnectionsResponse,
-} from "./hostConnection";
+import { HostsHostInput, HostsUpdateInput, WS_METHODS } from "./ws";
 import {
   ConfirmSyncKeyPairingRequest,
   SyncKeyPairingCode,
@@ -2021,102 +2004,6 @@ export const WsHostsDeleteRpc = Rpc.make(WS_METHODS.hostsDelete, {
   error: WsRpcError,
 });
 
-export const WsHostsListDevicesRpc = Rpc.make(WS_METHODS.hostsListDevices, {
-  payload: Schema.Struct({}),
-  success: ListDevicesResponse,
-  error: WsRpcError,
-});
-
-export const WsHostsRevokeDeviceRpc = Rpc.make(WS_METHODS.hostsRevokeDevice, {
-  payload: HostsRevokeDeviceInput,
-  success: Schema.Void,
-  error: WsRpcError,
-});
-
-export const WsHostsApproveDeviceLinkRpc = Rpc.make(WS_METHODS.hostsApproveDeviceLink, {
-  payload: LinkDeviceApproveRequest,
-  success: Schema.Void,
-  error: WsRpcError,
-});
-
-export const WsHostsRequestGrantRpc = Rpc.make(WS_METHODS.hostsRequestGrant, {
-  payload: HostsHostInput,
-  success: GrantResponse,
-  error: WsRpcError,
-});
-
-export const WsHostsEnrollmentRpc = Rpc.make(WS_METHODS.hostsEnrollment, {
-  payload: Schema.Struct({}),
-  success: HostsEnrollmentResult,
-  error: WsRpcError,
-});
-
-export const WsHostsUnlinkLocalHostRpc = Rpc.make(WS_METHODS.hostsUnlinkLocalHost, {
-  payload: Schema.Struct({}),
-  success: Schema.Void,
-  error: WsRpcError,
-});
-
-export const WsHostsListSessionsRpc = Rpc.make(WS_METHODS.hostsListSessions, {
-  payload: Schema.Struct({}),
-  success: ListHostSessionsResponse,
-  error: WsRpcError,
-});
-
-export const WsHostsEndSessionRpc = Rpc.make(WS_METHODS.hostsEndSession, {
-  payload: EndHostSessionInput,
-  success: Schema.Void,
-  error: WsRpcError,
-});
-
-export const WsHostsBeginSyncKeyPairingRpc = Rpc.make(WS_METHODS.hostsBeginSyncKeyPairing, {
-  payload: Schema.Struct({}),
-  success: SyncKeyPairingRequest,
-  error: WsRpcError,
-});
-
-export const WsHostsOfferSyncKeyRpc = Rpc.make(WS_METHODS.hostsOfferSyncKey, {
-  payload: SyncKeyPairingRequest,
-  success: SyncKeyPairingCode,
-  error: WsRpcError,
-});
-
-export const WsHostsReceiveSyncKeyRpc = Rpc.make(WS_METHODS.hostsReceiveSyncKey, {
-  payload: Schema.Struct({}),
-  success: SyncKeyPairingCode,
-  error: WsRpcError,
-});
-
-export const WsHostsConfirmSyncKeyRpc = Rpc.make(WS_METHODS.hostsConfirmSyncKey, {
-  payload: ConfirmSyncKeyPairingRequest,
-  success: Schema.Void,
-  error: WsRpcError,
-});
-
-export const WsHostsRemoteAccessRpc = Rpc.make(WS_METHODS.hostsRemoteAccess, {
-  payload: RemoteAccessInput,
-  success: RemoteAccessResult,
-  error: WsRpcError,
-});
-
-export const WsHostsConnectRpc = Rpc.make(WS_METHODS.hostsConnect, {
-  payload: HostsConnectInput,
-  success: HostConnection,
-  error: WsRpcError,
-});
-
-export const WsHostsDisconnectRpc = Rpc.make(WS_METHODS.hostsDisconnect, {
-  payload: HostsDisconnectInput,
-  success: Schema.Void,
-  error: WsRpcError,
-});
-
-export const WsHostsListConnectionsRpc = Rpc.make(WS_METHODS.hostsListConnections, {
-  payload: Schema.Struct({}),
-  success: ListHostConnectionsResponse,
-  error: WsRpcError,
-});
-
 export const WsAutomationListRpc = Rpc.make(WS_METHODS.automationList, {
   payload: AutomationListInput,
   success: AutomationListResult,
@@ -2529,15 +2416,8 @@ export const WsSubscribeProjectAgentEventsRpc = Rpc.make(WS_METHODS.subscribePro
 
 export const WsBootstrapRpcGroup = RpcGroup.make(WsBootstrapNegotiateRpc);
 
-export const WsAgentGatewayCallRpc = Rpc.make(WS_METHODS.agentGatewayCall, {
-  payload: RemoteAgentCall,
-  success: RemoteAgentResult,
-  error: WsRpcError,
-});
-
 // Keep declaration emission bounded by referencing each RPC instead of expanding every schema.
 export type WsFeatureRpc =
-  | typeof WsAgentGatewayCallRpc
   | typeof WsOrchestrationDispatchCommandRpc
   | typeof WsOrchestrationSettleTurnDispatchRpc
   | typeof WsOrchestrationImportThreadRpc
@@ -2711,22 +2591,6 @@ export type WsFeatureRpc =
   | typeof WsHostsListRpc
   | typeof WsHostsUpdateRpc
   | typeof WsHostsDeleteRpc
-  | typeof WsHostsListDevicesRpc
-  | typeof WsHostsRevokeDeviceRpc
-  | typeof WsHostsApproveDeviceLinkRpc
-  | typeof WsHostsRequestGrantRpc
-  | typeof WsHostsEnrollmentRpc
-  | typeof WsHostsUnlinkLocalHostRpc
-  | typeof WsHostsListSessionsRpc
-  | typeof WsHostsEndSessionRpc
-  | typeof WsHostsBeginSyncKeyPairingRpc
-  | typeof WsHostsOfferSyncKeyRpc
-  | typeof WsHostsReceiveSyncKeyRpc
-  | typeof WsHostsConfirmSyncKeyRpc
-  | typeof WsHostsRemoteAccessRpc
-  | typeof WsHostsConnectRpc
-  | typeof WsHostsDisconnectRpc
-  | typeof WsHostsListConnectionsRpc
   | typeof WsAutomationListRpc
   | typeof WsAutomationGetMemoryRpc
   | typeof WsAutomationCreateRpc
@@ -2768,7 +2632,6 @@ export type WsFeatureRpc =
 
 // Partition construction while the explicit union bounds the exported declaration.
 const wsOrchestrationRpcGroup = RpcGroup.make(
-  WsAgentGatewayCallRpc,
   WsOrchestrationDispatchCommandRpc,
   WsOrchestrationSettleTurnDispatchRpc,
   WsOrchestrationImportThreadRpc,
@@ -2945,22 +2808,6 @@ const wsApplicationRpcGroup = RpcGroup.make(
   WsHostsListRpc,
   WsHostsUpdateRpc,
   WsHostsDeleteRpc,
-  WsHostsListDevicesRpc,
-  WsHostsRevokeDeviceRpc,
-  WsHostsApproveDeviceLinkRpc,
-  WsHostsRequestGrantRpc,
-  WsHostsEnrollmentRpc,
-  WsHostsUnlinkLocalHostRpc,
-  WsHostsListSessionsRpc,
-  WsHostsEndSessionRpc,
-  WsHostsBeginSyncKeyPairingRpc,
-  WsHostsOfferSyncKeyRpc,
-  WsHostsReceiveSyncKeyRpc,
-  WsHostsConfirmSyncKeyRpc,
-  WsHostsRemoteAccessRpc,
-  WsHostsConnectRpc,
-  WsHostsDisconnectRpc,
-  WsHostsListConnectionsRpc,
   WsAutomationListRpc,
   WsAutomationGetMemoryRpc,
   WsAutomationCreateRpc,

@@ -4,7 +4,7 @@
 // Exports: downloadBlob, downloadUrlAsBlob, downloadVideoUrl
 // Depends on: DOM anchor downloads and Fetch.
 
-import { fetchExecutionResourceUrl, isDesktopFrameResourceUrl } from "./wsHttpUrl";
+import { fetchExecutionResourceUrl } from "./wsHttpUrl";
 
 function clickDownloadLink(url: string, filename: string): void {
   const link = document.createElement("a");
@@ -80,7 +80,7 @@ export async function downloadVideoUrl(input: {
   }
   const filename =
     filenameFromContentDisposition(response.headers.get("Content-Disposition")) ?? input.filename;
-  if (!window.desktopBridge && !isDesktopFrameResourceUrl(input.url)) {
+  if (!window.desktopBridge) {
     const url = new URL(input.url, window.location.href);
     if (
       (url.protocol === "http:" || url.protocol === "https:") &&

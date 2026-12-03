@@ -1,6 +1,5 @@
 import { describeErrorMessage } from "@synara/shared/errorMessages";
-import { addWsTransportStateListener, type WsTransportState } from "../../wsTransportEvents";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { appHistory } from "../../appNavigation";
 import { useHandleNewChat } from "../../hooks/useHandleNewChat";
 import { readExecutionContext } from "../../lib/hosts/executionContext";
@@ -9,17 +8,15 @@ import {
   readWorkspaceSessions,
   subscribeWorkspaceSessions,
 } from "../../lib/hosts/workspaceSessions";
-import { reconnectWorkspaceComputer } from "../../lib/hosts/workspaceReconnect";
 import { CheckIcon, DeviceComputerIcon } from "../../lib/icons";
 import { cn } from "../../lib/utils";
 import { hoverRevealHideClassName } from "../../rowHoverReveal";
 import { RowHoverActions } from "../RowHoverActions";
 import { buttonVariants } from "../ui/button";
-import { isHostSettingsSection, type SettingsSectionId } from "../../settingsNavigation";
 import { PickerTriggerButton } from "../chat/PickerTriggerButton";
 import { ComposerPickerMenuPopup } from "../chat/ComposerPickerMenuPopup";
 import { COMPOSER_TOOLBAR_CHIP_TRIGGER_CLASS_NAME } from "../chat/composerPickerStyles";
-import { Menu, MenuItem, MenuSeparator, MenuTrigger } from "../ui/menu";
+import { Menu, MenuItem, MenuTrigger } from "../ui/menu";
 import { toastManager } from "../ui/toast";
 import { settleAfter } from "~/lib/settle";
 
@@ -62,7 +59,7 @@ export function useWorkspaceComputers() {
     }),
   ];
   // A frame cannot reach the controller's sessions directly, so it asks through its bridge.
-  const reconnect = frame ? frame.controller.reconnect : reconnectWorkspaceComputer;
+  const reconnect = frame?.controller.reconnect;
   const navigate = (path: string) => {
     if (frame) frame.controller.navigate(path);
     else appHistory.push(path);
@@ -167,7 +164,6 @@ export function ComputerPicker({
   value,
   disabled,
   onChange,
-  onManage,
   onReconnect,
   purpose = "Computer",
   triggerClassName,
@@ -178,7 +174,6 @@ export function ComputerPicker({
   value: string;
   disabled?: boolean;
   onChange: (id: string) => void;
-  onManage?: (() => void) | undefined;
   onReconnect?: ((environmentId: string) => Promise<void>) | undefined;
   purpose?: string;
   triggerClassName?: string;
@@ -186,7 +181,7 @@ export function ComputerPicker({
   hideChevron?: boolean;
 }) {
   const selected = computers.find((computer) => computer.id === value);
-  if (!onManage && computers.length === 1)
+  if (computers.length === 1)
     return <span className="text-ui text-foreground">{selected?.label}</span>;
   return (
     <Menu>
@@ -225,12 +220,6 @@ export function ComputerPicker({
             </MenuItem>
           ),
         )}
-        {onManage ? (
-          <>
-            <MenuSeparator />
-            <MenuItem onClick={onManage}>Connect a computer…</MenuItem>
-          </>
-        ) : null}
       </ComposerPickerMenuPopup>
     </Menu>
   );
@@ -258,7 +247,7 @@ export function WorkspaceSurfaceComputerPicker({
       toastManager.add({
         type: "error",
         title: "Computer unavailable",
-        description: "Reconnect this computer in Connections and try again.",
+        description: "Reconnect this computer and try again.",
       });
       return;
     }
@@ -270,7 +259,6 @@ export function WorkspaceSurfaceComputerPicker({
         computers={computers}
         value={currentId}
         onChange={select}
-        onManage={() => navigate("/settings?section=connections")}
         onReconnect={reconnect}
       />
     </div>
@@ -278,62 +266,6 @@ export function WorkspaceSurfaceComputerPicker({
 }
 
 /** The main window's Settings route resolves `computer` and opens host-owned sections on it. */
-export function SettingsComputerPicker({ section }: { section: SettingsSectionId }) {
-  const { computers, sessions, localId, currentId, navigate, reconnect } = useWorkspaceComputers();
-  const frame = readWorkspaceFrame();
-  if (readExecutionContext()?.controller.capabilities.remoteConnections !== true) return null;
-  if (!isHostSettingsSection(section)) {
-    return (
-      <div className="mb-4 flex min-w-0 items-center gap-2 text-ui-sm text-muted-foreground">
-        <span>Settings for</span>
-        <span
-          className="truncate text-foreground"
-          title="These settings always apply to this computer."
-        >
-          This computer
-        </span>
-      </div>
-    );
-  }
-  const select = (environmentId: string) => {
-    if (environmentId === currentId) return;
-    if (environmentId !== localId) {
-      const selected = sessions.find(
-        (session) => session.host.executionScope.environmentId === environmentId,
-      )?.host;
-      const session = (frame?.controller.sessions ?? readWorkspaceSessions)().find(
-        (item) => item.host === selected,
-      );
-      if (!session?.navigation || session.error || session.summary?.state !== "open") {
-        toastManager.add({
-          type: "error",
-          title: "Computer unavailable",
-          description: "Reconnect this computer in Connections and try again.",
-        });
-        return;
-      }
-    }
-    const search = new URLSearchParams({
-      section,
-      computer: environmentId === localId ? "local" : environmentId,
-    });
-    navigate(`/settings?${search}`);
-  };
-  return (
-    <div className="mb-4 flex min-w-0 items-center gap-1 text-ui-sm text-muted-foreground">
-      <span>Settings for</span>
-      <ComputerPicker
-        computers={computers}
-        value={currentId}
-        purpose="Settings for"
-        onChange={select}
-        onManage={() => navigate("/settings?section=connections")}
-        onReconnect={reconnect}
-      />
-    </div>
-  );
-}
-
 /**
  * Opens a new chat on the chosen computer and returns the route to show, or null when the
  * local new-chat flow already navigated. Throws with a user-facing message on failure.
@@ -402,36 +334,11 @@ export function NewChatComputerPicker() {
       disabled={busy}
       purpose="Run on"
       onChange={(id) => void select(id)}
-      onManage={() => navigate("/settings?section=connections")}
       onReconnect={reconnect}
       // Same icon, primary text, capsule hover and no chevron as the project chip beside it.
       triggerClassName={COMPOSER_TOOLBAR_CHIP_TRIGGER_CLASS_NAME}
       triggerIcon={<DeviceComputerIcon className="size-3.5" />}
       hideChevron
     />
-  );
-}
-
-/** Task ownership belongs beside its title, independently of the selected sidebar section. */
-export function ChatComputerLabel() {
-  const context = readExecutionContext();
-  const [state, setState] = useState<WsTransportState>("connecting");
-  useEffect(
-    () =>
-      context?.remote ? addWsTransportStateListener(setState, { replayCurrent: true }) : undefined,
-    [context],
-  );
-  if (!context?.remote) return null;
-  const status =
-    state === "open" ? "Connected" : state === "incompatible" ? "Update required" : "Reconnecting…";
-  return (
-    <span
-      className="min-w-0 max-w-40 truncate text-ui-xs text-muted-foreground"
-      title={`${context.execution.label} · ${status}`}
-      aria-label={`Computer: ${context.execution.label}. ${status}`}
-    >
-      {context.execution.label}
-      {state === "open" ? null : ` · ${status}`}
-    </span>
   );
 }
