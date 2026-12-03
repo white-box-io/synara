@@ -38,7 +38,6 @@ import type {
   SavedInboxRecapIdInput,
 } from "./inboxRecaps";
 import type { RemoteResourceReference } from "./remoteResources";
-import type { DesktopProductAnalyticsBridge } from "./productAnalytics";
 import type {
   EditorDebugStartInput,
   EditorDebugActionInput,
@@ -1113,7 +1112,6 @@ export const DESKTOP_DIAGNOSTIC_ISSUE_PREFIX = "SYNARA_DIAGNOSTIC_ISSUE ";
 export type DesktopDiagnosticReportStatus = "queued" | "sent" | "unavailable";
 
 export interface DesktopBridge {
-  productAnalytics?: DesktopProductAnalyticsBridge;
   /** Present only when the desktop main process enables baked-in Beta diagnostics. */
   betaDiagnostics?: {
     rendererReady: () => void;

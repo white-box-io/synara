@@ -15,7 +15,6 @@ import type {
 } from "@synara/contracts";
 
 import { formatRelativeTime } from "~/lib/relativeTime";
-import { trackProductAnalytics } from "~/lib/productAnalytics";
 import { readHostsApi } from "./api";
 
 export type RemoteHostState = Extract<RemoteAccessResult, { kind: "host-state" }>;
@@ -25,11 +24,7 @@ export type RemotePairingPreview = Extract<RemoteAccessResult, { kind: "pairing-
 export async function callRemoteAccess(request: RemoteAccessRequest): Promise<RemoteAccessResult> {
   const access = readHostsApi()?.remoteAccess;
   if (!access) throw new Error("Update the local controller to manage device pairing.");
-  const result = await access(request);
-  if (request.operation === "approve" && result.kind === "done") {
-    trackProductAnalytics({ event: "remote.pairing-approved", outcome: "succeeded" });
-  }
-  return result;
+  return access(request);
 }
 
 export function remoteAccessErrorMessage(cause: unknown, fallback: string): string {

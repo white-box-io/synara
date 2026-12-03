@@ -303,7 +303,7 @@ test("caches restore in every consumer and save from one owner per key", () => {
   assert.ok(fingerprint.includes("node scripts/ci-install-key.ts"));
   assert.ok(
     steps["Install dependencies"].includes(
-      "server) bun install --frozen-lockfile --filter './' --filter '@synara/cli' --filter '@synara/desktop' --filter '@synara/analytics' --concurrent-scripts=1",
+      "server) bun install --frozen-lockfile --filter './' --filter '@synara/cli' --filter '@synara/desktop' --concurrent-scripts=1",
     ),
   );
   const restore = steps["Restore node_modules"];
@@ -764,7 +764,7 @@ test("Windows uses the runner-volume cache and Web installs only its dependency 
     ["Linux", "runtime", ["!@synara/marketing"]],
     ["macOS", "runtime", ["!@synara/marketing"]],
     ["Linux", "web", ["./", "@synara/web"]],
-    ["Linux", "server", ["./", "@synara/cli", "@synara/desktop", "@synara/analytics"]],
+    ["Linux", "server", ["./", "@synara/cli", "@synara/desktop"]],
   ]) {
     const result = spawnSync(
       "bash",

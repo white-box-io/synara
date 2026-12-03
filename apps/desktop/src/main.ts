@@ -19,9 +19,6 @@ import { createLinuxCuaDriverHost } from "./linuxCuaDriverHost";
 import { LinuxEscapeKillSwitchMonitor, linuxEscapeSession } from "./linuxEscapeKillSwitchMonitor";
 import { ComputerFrameTap } from "./computerFrameTap";
 import { ComputerShield } from "./computerShield";
-import { ProductAnalytics } from "./productAnalytics";
-import { attachBackendReliability } from "./backendReliability";
-import { attachProductAnalyticsIpc } from "./productAnalyticsIpc";
 import { createDesktopNotificationRetainer } from "./notificationRetention";
 import { registerComputerDesktopLifecycle } from "./computerDesktopLifecycle";
 import { COMPUTER_PERMISSION_KINDS } from "@synara/shared/computerGrants";
@@ -478,7 +475,6 @@ const BACKEND_LOG_FILE_NAME = "server-child.log";
 const LOG_FILE_MAX_BYTES = 10 * 1024 * 1024;
 const LOG_FILE_MAX_FILES = 10;
 const APP_RUN_ID = Crypto.randomBytes(6).toString("hex");
-const PRODUCT_ANALYTICS_STARTUP_AT = performance.now();
 const DESKTOP_BACKEND_SHUTDOWN_TOKEN = Crypto.randomBytes(32).toString("hex");
 const DESKTOP_BROWSER_HOST_CAPABILITY = Crypto.randomBytes(32).toString("base64url");
 const DESKTOP_BROWSER_HOST_CAPABILITY_FD = 3;
@@ -489,17 +485,6 @@ const userDataPath = resolveUserDataPath();
 app.setPath("userData", userDataPath);
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
-// Stable and Remote share product events by default. Saved choices take precedence.
-// Stable never runs the release diagnostics sender.
-const productAnalytics = new ProductAnalytics({
-  homeDir: BASE_DIR,
-  channel: desktopFlavor === "beta" ? "beta" : desktopFlavor === "remote" ? "remote" : "stable",
-  appVersion: app.getVersion(),
-  platform: process.platform,
-  defaultEnabled: desktopFlavor === "production" || desktopFlavor === "remote",
-});
-if (hasSingleInstanceLock) productAnalytics.initialize();
-
 // Diagnostics are constructed only for the Beta and Remote build flavors, so
 // production binaries never run a collection path. The payload schema is an
 // allowlist; error text may still contain fragments of user data. Remote follows
@@ -509,9 +494,6 @@ const betaDiagnostics =
     ? new BetaDiagnostics({
         homeDir: BASE_DIR,
         flavor: desktopFlavor,
-        ...(desktopFlavor === "remote"
-          ? { isEnabled: () => productAnalytics.getState().enabled }
-          : {}),
         appVersion: app.getVersion(),
         platform: process.platform,
         arch: process.arch,
@@ -538,10 +520,6 @@ const betaDiagnostics =
         },
       })
     : null;
-productAnalytics.onChange((enabled) => {
-  if (enabled) betaDiagnostics?.resumeSharing();
-  else betaDiagnostics?.discardQueue();
-});
 // Raw process dumps can contain work content; no flavor starts an upload-capable reporter.
 
 const trackBetaDiagnostics = (
@@ -560,10 +538,6 @@ process.stderr.on("error", handleDesktopStdioError);
 // Node's exit behavior — the POSIX EPIPE filter and the default crash path
 // stay exactly as before.
 process.on("uncaughtExceptionMonitor", (error: unknown) => {
-  if (!isBrokenPipeError(error)) {
-    productAnalytics.track({ event: "app.crash", outcome: "failed" });
-    productAnalytics.trackReliability({ code: "app.main_unhandled" });
-  }
   betaDiagnostics?.trackError("main", error);
 });
 
@@ -1471,7 +1445,6 @@ async function requireCurrentDesktopMigrationBundle(): Promise<boolean> {
 }
 
 async function rejectUnverifiableDesktopMigrationBundle(error: unknown): Promise<false> {
-  productAnalytics.trackReliability({ code: "migration.startup_blocked" });
   const message = formatErrorMessage(error);
   writeDesktopLogHeader(`migration bundle source check failed message=${message}`);
   await dialog.showMessageBox({
@@ -1490,7 +1463,6 @@ async function rejectUnverifiableDesktopMigrationBundle(error: unknown): Promise
 async function rejectDesktopMigrationBundleMismatch(
   mismatch: MigrationRuntimeIdentityMismatch,
 ): Promise<false> {
-  productAnalytics.trackReliability({ code: "migration.startup_blocked" });
   writeDesktopLogHeader(
     `migration bundle source mismatch expected=${mismatch.expectedDigest} actual=${mismatch.actualDigest}`,
   );
@@ -1551,9 +1523,6 @@ async function handleDesktopMigrationRecovery(): Promise<DesktopMigrationRecover
     requiresRecovery: () => requiresDesktopMigrationRecovery(paths),
     markerRemains: () => hasPendingDesktopMigrationRecovery(paths),
     choose: async ({ previousFailure }) => {
-      productAnalytics.trackReliability({
-        code: previousFailure === null ? "migration.startup_blocked" : "migration.recovery_failed",
-      });
       // The user is here because Synara cannot open its database, so the
       // in-app update button is unreachable by definition. A newer build is
       // often the actual fix, and this dialog is the only surface left to
@@ -4625,8 +4594,6 @@ async function handleDesktopSchemaTooNewRecovery(
       !hasVerifiedDesktopMigrationRestore(paths, restoreCandidate.backupPath),
     choose: async ({ previousFailure }) => {
       const restoreFailed = previousFailure?.attempt === "restore";
-      if (previousFailure !== null)
-        productAnalytics.trackReliability({ code: "migration.recovery_failed" });
       const canInstallUpdate = canInstallUpdateFromRecovery();
       const releaseUrl = updateState.releaseUrl;
       const choices: Array<{
@@ -4717,8 +4684,6 @@ async function handleDesktopSchemaTooNewRecovery(
 
 function handleBackendStartupBlock(block: BackendStartupBlock): void {
   if (isQuitting || backendLifecycleDialogInFlight) return;
-  if (block.kind.startsWith("migration-"))
-    productAnalytics.trackReliability({ code: "migration.startup_blocked" });
 
   const diagnosticId =
     betaDiagnostics?.trackIssue("main", {
@@ -5032,9 +4997,6 @@ function startBackend(trigger: BackendStartTrigger = "lifecycle"): void {
   backendListeningDetector = listeningDetector;
   backendProcess = child;
   let backendReachedReadiness = false;
-  attachBackendReliability(child, {
-    report: (issue) => productAnalytics.trackReliability(issue),
-  });
   attachDesktopUpdateControl(child, {
     isPackaged: app.isPackaged,
     platform: process.platform,
@@ -5105,7 +5067,6 @@ function startBackend(trigger: BackendStartTrigger = "lifecycle"): void {
   });
 
   child.on("error", (error) => {
-    if (!isQuitting) productAnalytics.trackReliability({ code: "backend.spawn_failed" });
     startupHealthMonitor.abort();
     if (backendListeningDetector === listeningDetector) {
       listeningDetector.fail(error);
@@ -5147,10 +5108,6 @@ function startBackend(trigger: BackendStartTrigger = "lifecycle"): void {
       const reason = `code=${code ?? "null"} signal=${signal ?? "null"}`;
       lastBackendFailureDetail = outputTailDetector.read();
       if (!expectedExit) {
-        productAnalytics.track({ event: "app.crash", outcome: "failed" });
-        productAnalytics.trackReliability({
-          code: backendReachedReadiness ? "backend.exit_after_ready" : "backend.exit_before_ready",
-        });
         trackBetaDiagnostics("app.child-process-crash", {
           kind: "crash",
           processType: "backend",
@@ -5299,7 +5256,6 @@ async function shutdownDesktopRuntime(reason: string): Promise<void> {
         trackBetaDiagnostics("app.exit", { kind: "lifecycle" });
         await betaDiagnostics.dispose().catch(() => undefined);
       }
-      productAnalytics.dispose();
       desktopShutdownComplete = true;
       writeDesktopLogHeader(`${reason} shutdown complete`);
       // Release the persistent log descriptors. close() is idempotent and a
@@ -5440,8 +5396,6 @@ function requestGracefulAppQuit(reason: string): void {
 
 function registerIpcHandlers(): void {
   const storageSnapshotPath = resolveSynaraStorageSnapshotPath(app.getPath("userData"));
-
-  attachProductAnalyticsIpc(productAnalytics, () => mainWindow?.webContents ?? null);
 
   ipcMain.removeAllListeners(IPC.betaDiagnostics.enabled);
   ipcMain.on(IPC.betaDiagnostics.enabled, (event: IpcMainEvent) => {
@@ -6410,10 +6364,6 @@ function attachRendererCrashRecovery(window: BrowserWindow): void {
     // the pending ask and count it as quitting for the crash policy.
     const quitAskPending = runningChatsQuitGuard.hasPendingAsk();
     runningChatsQuitGuard.allowPending();
-    if (!isQuitting && ["crashed", "oom", "abnormal-exit"].includes(details.reason)) {
-      productAnalytics.track({ event: "app.crash", outcome: "failed" });
-      productAnalytics.trackReliability({ code: "app.renderer_crashed" });
-    }
     // A pending quit ask has not started shutdown: an unexpected crash while
     // that ask is open still belongs in diagnostics, even though recovery quits.
     if (!isQuitting && details.reason !== "clean-exit")
@@ -6831,8 +6781,6 @@ if (hasSingleInstanceLock) {
       ).initialize();
       // Observed below and in bootstrap; this keeps an early return from leaving it unobserved.
       browserNetworkGuardReady.catch(() => undefined);
-      productAnalytics.start();
-      productAnalytics.track({ event: "app.open", outcome: "succeeded" });
       if (betaDiagnostics) {
         betaDiagnostics.start();
         const previousLaunchVersion = parseLastLaunchVersion(readLaunchVersionRecordContents());
@@ -6882,14 +6830,6 @@ if (hasSingleInstanceLock) {
       });
       await browserNetworkGuardReady;
       writeDesktopLogHeader("app ready");
-      productAnalytics.track({
-        event: "performance.startup",
-        outcome: "succeeded",
-        durationMs: Math.min(
-          86_400_000,
-          Math.round(performance.now() - PRODUCT_ANALYTICS_STARTUP_AT),
-        ),
-      });
 
       app.on("browser-window-blur", () => {
         markDesktopAppBackgrounded();

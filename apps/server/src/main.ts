@@ -65,7 +65,6 @@ import {
 } from "@synara/shared/desktopIdentity";
 import { runBetaImportIfRequested } from "./betaImport";
 import { startBetaUsageSnapshotJob } from "./betaUsageSnapshot";
-import { startHostUsageSnapshotJob } from "./hostUsageSnapshot";
 import { LATEST_MIGRATION_ID } from "./persistence/Migrations";
 import { fixPath, resolveBaseDir } from "./os-jank";
 import { Open } from "./open";
@@ -699,7 +698,6 @@ const makeServerProgram = (input: CliInput) =>
         ),
       );
     }
-    yield* startHostUsageSnapshotJob(config.baseDir);
     // Beta and Remote: anonymous 24h health counts for diagnostics. The desktop
     // relays them only while sharing is on; failures never break startup.
     const desktopBundleId = process.env[SYNARA_DESKTOP_BUNDLE_ID_ENV];
