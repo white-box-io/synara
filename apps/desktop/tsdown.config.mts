@@ -34,11 +34,17 @@ const shared = {
   outExtensions: () => ({ js: ".js" }),
 };
 
-export default defineConfig([
+// tsdown 0.20 stalls at "Build start" when one watch process holds all four
+// configs, so `dev:bundle` watches them in two processes picked by this group.
+// Grouped runs skip `clean` so one process never deletes the other's output.
+const bundleGroup = process.env.SYNARA_DESKTOP_BUNDLE_GROUP?.trim() ?? "";
+const mainBundleGroup = "main";
+
+const configs = [
   {
     ...shared,
     entry: ["src/main.ts"],
-    clean: true,
+    clean: bundleGroup === "",
     // Electron exposes this builtin only at runtime; keeping it external avoids
     // asking Rolldown to resolve a package that intentionally does not exist.
     external: ["original-fs"],
@@ -69,4 +75,12 @@ export default defineConfig([
     noExternal: (id) => id.startsWith("@synara/"),
     inlineOnly: false,
   },
-]);
+];
+
+function selectBundleGroup() {
+  if (bundleGroup === "") return configs;
+  if (bundleGroup === mainBundleGroup) return configs.slice(0, 1);
+  return configs.slice(1);
+}
+
+export default defineConfig(selectBundleGroup());

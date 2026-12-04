@@ -10,10 +10,10 @@ const childProcesses = [];
 let isShuttingDown = false;
 
 // Start one named Bun script and stream its output into the current terminal.
-function startScript(scriptName) {
+function startScript(scriptName, extraEnv = {}) {
   const child = spawn(bunExecutable, ["run", scriptName], {
     stdio: "inherit",
-    env: process.env,
+    env: { ...process.env, ...extraEnv },
   });
 
   childProcesses.push(child);
@@ -60,10 +60,12 @@ function wireExit(child, scriptName) {
   });
 }
 
-const bundleWatcher = startScript("dev:bundle");
+const mainBundleWatcher = startScript("dev:bundle", { SYNARA_DESKTOP_BUNDLE_GROUP: "main" });
+const helperBundleWatcher = startScript("dev:bundle", { SYNARA_DESKTOP_BUNDLE_GROUP: "helpers" });
 const electronWatcher = startScript("dev:electron");
 
-wireExit(bundleWatcher, "dev:bundle");
+wireExit(mainBundleWatcher, "dev:bundle main");
+wireExit(helperBundleWatcher, "dev:bundle helpers");
 wireExit(electronWatcher, "dev:electron");
 
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
