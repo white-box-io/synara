@@ -32,40 +32,8 @@ publish the CLI. From Remote .14, distribution targets macOS Apple Silicon,
 Windows x64 and Linux x64. Windows has its own NSIS registration, and Linux
 uses `synara-remote` for its executable and window class. It uses
 the existing Synara artwork; Beta's blue artwork remains specific to Beta.
-Remote enables the existing non-Stable feature gates and runs diagnostics with
-`flavor: "remote"`, without raw crash dumps. It starts with its own local data:
+Remote enables the existing non-Stable feature gates. It starts with its own local data:
 no Stable/Beta import or Try Beta installation/removal action runs from Remote.
-Signing in to the same account preserves access to account-owned cloud data and paired computers;
-local conversations remain owned by their original app home.
-
-Remote .14 also supplies its hosted account API on a normal launch; no shell
-environment setup is needed. An explicit `SYNARA_ACCOUNT_URL` still overrides
-that default. Saved account sessions retain their original issuer. The release
-qualifies startup without inheriting the operator's account URL. The hosted API's
-`REMOTE_BETA_ACCESS_ENABLED=true` setting opens beta enrollment to all authenticated
-accounts, with host ownership, registered device proof and pairing consent still
-required. Private deployments leave it unset/`false` and enroll selected users.
-
-Remote .15 restores GitHub alongside Google, Apple and email sign-in. GitHub is
-configured in the hosted WorkOS Production environment. The provider configuration
-and Chromium sign-in UI tests pass; the real production GitHub consent/callback
-has not been verified. Remote also
-enables the profile/usage sync path without an operator flag; an explicit
-`SYNARA_ACCOUNT_PROFILE_SYNC=0` still disables it. Stable was blocked at that
-release; its later profile promotion is described below. Generic/Beta builds
-retain their existing opt-in. Product analytics were
-separate and off by default in Remote .15; the later Remote default is described
-under [Diagnostics](#diagnostics).
-
-Remote .15 retries temporary enrollment refusals without permanently disabling the host or revoking approved devices. Opening a populated remote home no longer constructs an empty chat ID. An update cannot distinguish a previously revoked pairing from deliberate revocation: pair that device normally again if needed; never restore trust by editing the database. The Remote updater prepares downloads in the background and installs only through its normal restart action.
-
-Remote .16 extends that recovery to temporary proof rejection and API/proxy failures. Ownership denials close admission immediately, but only repeated denials spanning five minutes permanently retire local trust. A successful authorization snapshot resets that confirmation window. Source-launched Remote/Beta use separate development bundle identities; installed identities, homes and feeds are unchanged.
-
-Signing out preserves that local database. Signing in as another account on the
-same installation does not create a separate local history: the account profile
-and saved Inbox stay account-scoped, but usage sync backfills the installation's
-history for the newly signed-in account. Per-account local conversation ownership
-is not implemented; do not use account switching as local history isolation.
 
 ## The short version
 
@@ -86,11 +54,6 @@ is not implemented; do not use account switching as local history isolation.
   `BETA_ONLY_FEATURES` in `packages/shared/src/betaFeatures.ts`. The code ships in
   both apps; Stable just switches listed features off. Remove the entry to promote
   a feature to Stable. See [Beta-only features](#beta-only-features).
-- **Diagnostics run in Beta and Remote, never Stable.** Beta sends technical-only error
-  categories, numeric frames, release health and fixed health counts. No flavor
-  uploads raw crash dumps or work content. Remote adds product usage by default with a
-  Settings switch to stop both. Stable sends no release diagnostics; its product
-  analytics require opt-in. See [Diagnostics](#diagnostics).
 
 ### Release order
 
@@ -391,10 +354,8 @@ HTTP-hosted clients retain native component visuals but never execute HTML. The 
 bootstrap removes WebRTC capabilities before page scripts and stops parsing if that boundary
 cannot be enforced. HTML messages cannot open external URLs through the host.
 
-Account profiles, saved Inbox history, MCP Connectors and the native editor are available
-in Stable and Beta. Remote connections use their separate runtime activation policy.
+MCP Connectors and the native editor are available in Stable and Beta.
 
-Diagnostics follow their separate [sender policy](#diagnostics).
 Inline visuals are available in Stable and Beta:
 the `synara_show_visual` agent tool, its transcript rows, and the `orchestration.getInlineVisual`
 read all use the shared policy. Both native component specs and sandboxed HTML retain their
@@ -404,19 +365,15 @@ under its own attachments directory, without importing Beta data into Stable.
 Hubs, Tasks, Inbox, Auto-fix CI, Oh My Pi, the rail sidebar layout, and message
 trail sound are available in both apps.
 
-Synara Design (the canvas, `design-canvas`) ships in Stable and Beta and is no longer on the
-list. It is not a flavor gate: in both apps the server unlocks it for a signed-in account with
-Synara Alto (Pro) and refuses every canvas RPC, stream, store write and agent tool otherwise; the web
-keeps the Synara Design entry and shows Upgrade to Alto (Pro). Development and non-desktop hosts
-may opt in with `SYNARA_DESIGN_CANVAS=1`. Each app keeps its canvases in its own data home. See
-[Synara Design](docs/design-canvas.md#access-synara-alto-pro).
+Synara Design (the canvas, `design-canvas`) ships in Stable and Beta and is available to
+every user. Each app keeps its canvases in its own data home. See
+[Synara Design](docs/design-canvas.md).
 
 Hubs became available in Stable 1.0.2. The same shared policy enables the Hub
 APIs, Library, coordinator wakes, monitoring, check-ins, completion evaluations,
 and web entry points in Stable and Beta. Existing saved Hubs in the current
 app's data home remain Hubs; this promotion does not import Beta data into
-Stable. Each app retains its own identity, data home, and update feed. Diagnostics
-remain limited to Beta and Remote and are independent of this feature list.
+Stable. Each app retains its own identity, data home, and update feed.
 
 Tasks and its delegation APIs are available in Stable and Beta. Tasks takes
 Kanban's navigation slot and preserves its saved order and visibility; its
@@ -460,21 +417,6 @@ settled, so the new storage starts fresh. This can also make previously accepted
 The `server.getEnvironment` descriptor advertises RPC support as
 `capabilities.composerPredictions`. Older servers may omit the capability.
 
-`accountInbox` is the account-saved Inbox history. In Stable, Beta and Remote, a signed-in computer
-automatically saves account/workspace-owned daily snapshots, including project names,
-and catches up its local history; **Save privately** requests an immediate update. Saved
-history can be read from the account API while its source computers are offline and
-survives source removal. Deleting a recap prevents automatic re-creation; an explicit
-Save can restore it. This history is separate from public profile publication
-and aggregate usage sync.
-
-Stable and Remote enable account profiles and aggregate usage sync for signed-in
-accounts by default; `SYNARA_ACCOUNT_PROFILE_SYNC=0` disables the feature. Beta and
-generic builds retain the server opt-in `SYNARA_ACCOUNT_PROFILE_SYNC=1`. The UI reads
-the server capability. New profiles remain private; publication is a separate
-explicit choice and the account API enforces Alto access when configured.
-See the [profiles trial guide](apps/profiles/README.md).
-
 `pull-request-auto-fix` enables the opt-in **Auto-fix CI** action in a pull
 request's menu. The server watches checks for an enabled PR and can ask its
 linked agent chat to address failures in both Stable and Beta. It keeps the chat
@@ -487,23 +429,6 @@ the microphone, or both. The desktop IPC handler refuses other platforms,
 and the web hides the selector on hosts without a supported desktop bridge.
 Only loudness levels are sent to the trail, and the reader stops when the
 visible trail no longer subscribes. First use can request macOS audio access.
-
-## Diagnostics
-
-Beta builds ship always-on technical diagnostics — fixed crash/error categories plus fixed
-health counts (projects and active threads) — while stable
-builds never enable the Beta diagnostics sender. Stable and Beta separately offer
-default-off product analytics through Settings → General → Privacy.
-
-Synara Remote shares usage and diagnostics by default: the same technical-only diagnostic events
-and product events such as daily activity, feature use,
-connection, pairing and turn outcomes with a fixed failure category. **Share usage
-and diagnostics** in Settings → General → Privacy turns both off and clears unsent
-events. Chats, prompts, replies, files, credentials, log excerpts and raw memory are never
-part of telemetry, including Beta diagnostics. Product identifiers are random per
-installation and unrelated to login or billing. See
-[diagnostics.md](docs/diagnostics.md) for exactly what is collected, what usage
-counters exclude, and how the Cloudflare ingest works.
 
 ## Data
 

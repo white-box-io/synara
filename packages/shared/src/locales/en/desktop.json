@@ -4,7 +4,6 @@
   "common_no": "No",
   "quit": "Quit {{app}}?",
   "copyDiagnosticID": "Copy diagnostic ID",
-  "diagnosticID": "Diagnostic ID: {{id}} ({{status}})",
   "reportSent": "report sent",
   "queuedLocally": "queued locally",
   "uploadNotConfirmed": "upload not confirmed",
@@ -123,9 +122,5 @@
   "theWindowSRendererProcessExited": "The window's renderer process exited ({{reason}}).",
   "synaraPausedAutomaticReloadsSoARepeatingCrashCan": "Synara paused automatic reloads so a repeating crash can't keep reloading in the background.",
   "thisExitReasonRepeatsOnReloadSoSynaraDid": "This exit reason repeats on reload, so Synara did not retry automatically.",
-  "synaraIsAlreadyTheNewestReleaseSoUpdatingCannot": "Synara {{version}} is already the newest release, so updating cannot repair this database.",
-  "automaticUpdatesAreNotAvailableBecauseNoUpdateFeed": "Automatic updates are not available because no update feed is configured.",
-  "automaticUpdatesAreOnlyAvailableInPackagedProductionBuilds": "Automatic updates are only available in packaged production builds.",
-  "automaticUpdatesAreDisabledByTheSYNARADISABLEAUTO": "Automatic updates are disabled by the SYNARA_DISABLE_AUTO_UPDATE setting.",
-  "automaticUpdatesOnLinuxRequireRunningTheAppImageBuild": "Automatic updates on Linux require running the AppImage build."
+  "synaraIsAlreadyTheNewestReleaseSoUpdatingCannot": "Synara {{version}} is already the newest release, so updating cannot repair this database."
 }

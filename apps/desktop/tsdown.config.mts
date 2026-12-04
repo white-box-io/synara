@@ -8,7 +8,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { defineConfig } from "tsdown";
+import { defineConfig, type UserConfig } from "tsdown";
 
 const sourcemapEnv = process.env.SYNARA_DESKTOP_SOURCEMAP?.trim().toLowerCase();
 const buildSourcemap = sourcemapEnv === "1" || sourcemapEnv === "true";
@@ -40,7 +40,7 @@ const shared = {
 const bundleGroup = process.env.SYNARA_DESKTOP_BUNDLE_GROUP?.trim() ?? "";
 const mainBundleGroup = "main";
 
-const configs = [
+const configs: UserConfig[] = [
   {
     ...shared,
     entry: ["src/main.ts"],

@@ -440,19 +440,6 @@ const STATE_DIR = Path.join(BASE_DIR, "userdata");
 const DESKTOP_WINDOW_STATE_PATH = Path.join(STATE_DIR, "desktop-window-state.json");
 const DESKTOP_APP_ICON_PATH = Path.join(STATE_DIR, "desktop-app-icon");
 const DESKTOP_CUSTOM_TITLE_BAR_PATH = Path.join(STATE_DIR, "desktop-custom-title-bar.json");
-function translateAutoUpdateDisabledReason(reason: string): string {
-  const keys: Readonly<Record<string, string>> = {
-    "Automatic updates are not available because no update feed is configured.":
-      "desktop:automaticUpdatesAreNotAvailableBecauseNoUpdateFeed",
-    "Automatic updates are only available in packaged production builds.":
-      "desktop:automaticUpdatesAreOnlyAvailableInPackagedProductionBuilds",
-    "Automatic updates are disabled by the SYNARA_DISABLE_AUTO_UPDATE setting.":
-      "desktop:automaticUpdatesAreDisabledByTheSYNARADISABLEAUTO",
-    "Automatic updates on Linux require running the AppImage build.":
-      "desktop:automaticUpdatesOnLinuxRequireRunningTheAppImageBuild",
-  };
-  return keys[reason] ? t(keys[reason]) : reason;
-}
 
 // Written by the renderer-mirrored agent cursor colors; read at each driver
 // session open so a persisted custom cursor survives app restarts.
@@ -2977,7 +2964,6 @@ function emitUpdateState(): void {
 }
 
 function setUpdateState(patch: Partial<DesktopUpdateState>): void {
-  const previous = updateState;
   updateState = { ...updateState, ...patch };
   const blockedReason = getUpdaterInstallBlockedReason();
   if (
